@@ -76,8 +76,18 @@ sub("player.speed = approachSpeed(player.speed, PIT_SPEED, 2.2, dt, 6.5);","play
 i=s.index("        const alpha = Math.max(0, (s.life / s.maxLife) * 0.42);");j=s.index("      }\n      ctx.restore();",i);s=s[:i]+"        drawSmokeSprite(s);\n"+s[j:]
 i=s.index("fill(C3.smoke, smokePuffs, (q, i, p, k) =>");j=s.index("\n",i);s=s[:i]+"fill(C3.smoke, smokePuffs, putSmoke3D);"+s[j:]
 sub("C3.smoke = pts(130, 3.4, puff, false);","C3.smoke = buildSmoke3D(260);")
-# ---- night haze overhead
-sub("      for (const lt of stadiumLights) {\n        if (lt.hidden) continue;","      drawLightHaze(cullDist);\n      for (const lt of stadiumLights) {\n        if (lt.hidden) continue;")
+# ---- lights overhead: one list of lamps, light centred on them, no adding up to white
+i=s.index("    function buildStadiumLights(splinePts, track) {");j=s.index("\n    }\n",i)+7;s=s[:i]+s[j:]
+sub("stadiumLights = buildStadiumLights(spline, track);","stadiumLights = buildLights();")
+i=s.index("      lctx.globalCompositeOperation = 'lighter';");j=s.index("      lctx.restore();",i)
+s=s[:i]+"""      lctx.globalCompositeOperation = 'screen';
+      const cullDist = Math.hypot(w, h) / camZoom + 750, night = timeOfDay === 'night';
+      for (const lt of stadiumLights) if (Math.hypot(lt.poolX - camX, lt.poolY - camY) < cullDist) lightPool(lctx, lt, 1, lt.isPit ? '255,246,220' : '240,246,255', night ? 0.94 : 0.38);
+"""+s[j:]
+i=s.index("      ctx.globalCompositeOperation = 'lighter';",i);j=s.index("      ctx.restore();\n    }",i);s=s[:i]+"      drawLamps(cullDist);\n"+s[j:]
+i=s.index("      for (let i = 0; i < DAY.poles.length; i += 2) {\n        const x = DAY.poles[i] / 10, y = DAY.poles[i + 1] / 10;\n");s=s[:i]+"      if (DAY.id !== 'pocono') for (const t of buildLights()) {\n        const x = t.poleX / PX_M, y = t.poleY / PX_M;\n"+s[s.index("        if (x < r.x0 - 2",i):]
+i=s.index("      for (let i = 0; i < DAY.poles.length; i += 2) {");j=s.index("      add(pole, Lam({ vertexColors: true }));",i);s=s[:i]+"      lampPosts(pole, lampPts, steel);\n"+s[j:]
+sub("add(pole, Lam({ vertexColors: true }));","C3.poleMesh = add(pole, Lam({ vertexColors: true }));")
 sub('mat.blendSrcAlpha = 200;','mat.blendSrcAlpha = 201;')   # ground paint must leave the picture opaque
 sub('C3.inSun.intensity = k.sun * 0.62;','C3.inSun.intensity = k.sun * 0.95;')
 # more sun, less all-round light, so shapes and shadows read
@@ -86,5 +96,7 @@ sub("C3.inHemi.intensity = k.amb * k.dash * 1.1;","C3.inHemi.intensity = k.amb *
 # slow machine: lighter shadows first, then the resolution
 sub("if (C3.slow > 0.6 && C3.scale > 0.6 && C3.n > 120) {","if (C3.slow > 0.6 && C3.n > 120 && shadeLevel() === 'high') { C3.autoLow = true; C3.slow = 0; }\n      else if (C3.slow > 0.6 && C3.scale > 0.6 && C3.n > 120) {")
 a='    // =========================================================================\n    // 9. MAIN 60 FPS GAME LOOP';sub(a,X+a)
-s=s.replace('BUILD V25<','BUILD V26<').replace('(v25)</title>','(v26)</title>')
+# the infield road has no lamps: a bit of moonlight there, so it can still be seen from above
+sub("timeOfDay === 'night' ? 'rgb(36, 44, 64)'","timeOfDay === 'night' ? (trackLayout === 'road' ? 'rgb(92, 106, 142)' : 'rgb(36, 44, 64)')")
+s=s.replace('BUILD V25<','BUILD V26C<').replace('(v25)</title>','(v26c)</title>')
 open(dst,'w',encoding='utf-8').write(s);print('wrote',dst,len(s))

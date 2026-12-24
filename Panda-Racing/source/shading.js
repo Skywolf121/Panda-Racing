@@ -122,15 +122,58 @@
       ctx.save(); ctx.translate(s.x, s.y); ctx.globalAlpha = a * 0.20; ctx.fillStyle = '#05070c'; ctx.beginPath(); ctx.arc(SUN2.x * (5 + t * 26), SUN2.y * (5 + t * 26), s.radius * 0.95, 0, 7); ctx.fill();
       ctx.globalAlpha = a; ctx.rotate(s.spin * (0.3 + t * 0.5)); ctx.drawImage(smokeSprite(s.kind, s.v), -r, -r, r * 2, r * 2); ctx.restore();
     }
-    /** Lit haze around the light poles, slowly drifting. Same transform as the lights; ctx adds light here */
-    let hazeSpr = null;
-    function drawLightHaze(cull) {
-      if (!hazeSpr) { hazeSpr = [0, 1].map((v) => { const c = document.createElement('canvas'), rnd = makeRng(501 + v), g = c.getContext('2d'); c.width = c.height = 256; for (let i = 0; i < 90; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 84, r = 20 + rnd() * 40, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(206,220,244,${0.13 * (1 - d / 110)})`); q.addColorStop(1, 'rgba(206,220,244,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } return c; }); }
-      const t = performance.now() / 1000, k = timeOfDay === 'night' ? 0.55 : 0.2; ctx.save();
-      stadiumLights.forEach((lt, i) => {
-        if (lt.hidden || i % 2 || Math.hypot(lt.poolX - camX, lt.poolY - camY) > cull) return;
-        const x = lt.poleX + (lt.poolX - lt.poleX) * 0.45, y = lt.poleY + (lt.poolY - lt.poleY) * 0.45, R = lt.isPit ? 330 : 620;
-        ctx.save(); ctx.translate(x + Math.sin(t * 0.13 + i) * 40, y + Math.cos(t * 0.11 + i * 1.7) * 40); ctx.rotate(i * 2.1 + t * 0.03 * (i % 4 < 2 ? 1 : -1)); ctx.globalAlpha = k * (0.75 + 0.25 * Math.sin(t * 0.4 + i * 1.3)); ctx.drawImage(hazeSpr[(i >> 1) % 2], -R, -R, R * 2, R * 2); ctx.restore();
+    // ---- Lights ----
+    /** True where a lamp post can stand: r metres clear of water, buildings, parked vehicles and trees, and on grass unless paved is allowed */
+    function lampSpot(x, y, r, paved) {
+      const inRing = (X, Y, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > Y) !== (q[j][1] > Y) && X < (q[j][0] - q[i][0]) * (Y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
+      const inBox = (cx, cy, l, w, deg) => { const a = deg * Math.PI / 180, dx = x - cx, dy = y - cy; return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < l / 2 + r && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) < w / 2 + r; };
+      for (const [u, v] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { if (!paved && surfaceAt((x + u) * PX_M, (y + v) * PX_M) !== 2) return false; if (W_WATER.some((o) => inRing(x + u * 2, y + v * 2, o.pts))) return false; }
+      if (W_BLD.some((o) => inBox(o.x, o.y, o.l, o.w, o.a))) return false;
+      for (let i = 0; i < DAY.veh.length; i += 6) if (inBox(DAY.veh[i] / 10, DAY.veh[i + 1] / 10, DAY.veh[i + 2] / 10, DAY.veh[i + 3] / 10, DAY.veh[i + 4])) return false;
+      if (!paved) for (let i = 0; i < DAY.trees.length; i += 4) if (Math.hypot(DAY.trees[i] / 10 - x, DAY.trees[i + 1] / 10 - y) < r + 1) return false;
+      return true;
+    }
+    /** The lamps of the current track, one list for both views: an even row behind the outside wall and one behind the pits, nowhere else. The infield road has none (Zack asked for only the oval to be lit).
+     *  The poles in the scene data (DAY.poles) are not used: they were guessed from the laser survey and many stood in the lake or on pavement. h = height in metres */
+    const LAMPS = {};
+    function buildLights() {
+      if (LAMPS[DAY.id]) return LAMPS[DAY.id];
+      const L = [], M = PX_M, add = (px, py, x, y, r, o) => L.push({ poleX: px * M, poleY: py * M, poolX: x * M, poolY: y * M, radius: r * M, ...o });
+      const O = DAY.oval, n = O.length, at = [0]; for (let i = 0; i < n; i++) at.push(at[i] + Math.hypot(O[(i + 1) % n][0] - O[i][0], O[(i + 1) % n][1] - O[i][1]));
+      const N = Math.round(at[n] / 44); let i = 0;
+      for (let k = 0; k < N; k++) { // outside wall, one every 44 m
+        while (at[i + 1] < k * at[n] / N) i++; const p = O[i], q = O[(i + 1) % n], d = at[i + 1] - at[i] || 1, nx = -(q[1] - p[1]) / d, ny = (q[0] - p[0]) / d, e = p[2] / 2 + 3.6; add(p[0] + nx * e, p[1] + ny * e, p[0], p[1], 42, { h: 19, outer: true });
+      }
+      for (let x = PIT.x0 + 1; x <= PIT.x1 + 8; x += 23) for (const o of [0, 3, -3, 6, -6]) if (lampSpot(x + o, PIT.boxY0 - 9, 0.6, true)) { add(x + o, PIT.boxY0 - 9, x + o, PIT.boxY0 + 7, 28, { isPit: true, h: 10 }); break; }
+      return LAMPS[DAY.id] = L;
+    }
+    /** 3D posts for the same list. at = lamp heads for the glow */
+    function lampPosts(pole, at, steel) {
+      for (const t of buildLights()) {
+        const x = t.poleX / PX_M, z = t.poleY / PX_M, h0 = groundHeight(x, z), H = (t.outer ? groundHeight(t.poolX / PX_M, t.poolY / PX_M) * 2 - h0 : 0) + t.h, an = Math.atan2(t.poolY - t.poleY, t.poolX - t.poleX), w = t.outer ? 0.4 : 0.26;
+        pole.box(x, h0 - 1, z, w, H + 1, w, an, steel); pole.box(x, h0 + H, z, 0.45, t.outer ? 2.2 : 0.8, t.outer ? 4.4 : 1.8, an, hexLin('#c9d0d8')); at.push(x + Math.cos(an) * 0.9, h0 + H + (t.outer ? 1.1 : 0.4), z + Math.sin(an) * 0.9);
+      }
+    }
+    /** Light on the ground: brightest at the lamp, reaching further on the side it points to. g is in units of 1 / k world pixels */
+    function lightPool(g, t, k, rgb, a) {
+      const x = (t.poleX + (t.poolX - t.poleX) * 0.6) / k, y = (t.poleY + (t.poolY - t.poleY) * 0.6) / k, r = t.radius / k, q = g.createRadialGradient(t.poleX / k, t.poleY / k, 0, x, y, r);
+      for (const [s, v] of [[0, 1], [0.2, 0.92], [0.45, 0.72], [0.72, 0.32], [1, 0]]) q.addColorStop(s, `rgba(${rgb},${(v * a).toFixed(3)})`);
+      g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    /** The lamps themselves, seen from above: a small bright core and soft haze that stays centred on the lamp. 'screen' cannot burn out to white the way adding does */
+    let hazeSpr = null, lampSpr = null;
+    function drawLamps(cull) {
+      if (!hazeSpr) {
+        const make = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d')); return c; }, rad = (g, x, y, r, st) => { const q = g.createRadialGradient(x, y, 0, x, y, r); st.forEach(([s, c]) => q.addColorStop(s, c)); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+        lampSpr = make(128, (g) => rad(g, 64, 64, 64, [[0, 'rgba(255,253,240,1)'], [0.09, 'rgba(255,251,234,0.95)'], [0.2, 'rgba(255,247,222,0.42)'], [0.5, 'rgba(240,240,232,0.12)'], [1, 'rgba(230,236,245,0)']]));
+        hazeSpr = make(256, (g) => { const rnd = makeRng(501); rad(g, 128, 128, 126, [[0, 'rgba(206,220,244,0.55)'], [0.35, 'rgba(206,220,244,0.24)'], [1, 'rgba(206,220,244,0)']]); for (let i = 0; i < 40; i++) { const a = rnd() * 6.283, d = 20 + rnd() * 62; rad(g, 128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 18 + rnd() * 24, [[0, 'rgba(206,220,244,0.05)'], [1, 'rgba(206,220,244,0)']]); } });
+      }
+      const t = performance.now() / 1000, night = timeOfDay === 'night', near = stadiumLights.filter((l) => Math.hypot(l.poleX - camX, l.poleY - camY) < cull);
+      ctx.save(); ctx.globalCompositeOperation = 'screen';
+      near.forEach((l, i) => {
+        const crowd = near.reduce((n, o) => n + (Math.hypot(o.poleX - l.poleX, o.poleY - l.poleY) < 22 * PX_M ? 1 : 0), 0), R = l.isPit ? 230 : 400;   // lamps close together share the haze
+        ctx.save(); ctx.translate(l.poleX, l.poleY); ctx.save(); ctx.rotate(i * 2.1 + t * 0.03); ctx.globalAlpha = (night ? 0.42 : 0.14) * (0.9 + 0.1 * Math.sin(t * 0.4 + i * 1.3)) / Math.sqrt(crowd); ctx.drawImage(hazeSpr, -R, -R, R * 2, R * 2); ctx.restore();
+        const r = l.isPit ? 46 : 74; ctx.globalAlpha = night ? 1 : 0.6; ctx.drawImage(lampSpr, -r, -r, r * 2, r * 2); ctx.restore();
       });
       ctx.restore();
     }
@@ -237,32 +280,25 @@
       const u = shadeU(), W = 1024, H = 512, c = C3.lightCv = C3.lightCv || document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H;
       g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.setTransform(W / 2 / DAY.hx, 0, 0, H / 2 / DAY.hy, W / 2, H / 2); g.lineJoin = 'round';
       for (const [w, a] of [[230, 0.07], [150, 0.10], [80, 0.14], [30, 0.12]]) { g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = w; g.beginPath(); pathOf(g, DAY.oval, true); g.stroke(); }   // spill over the stands and the infield edge
-      g.globalCompositeOperation = 'lighter';
-      for (const t of stadiumLights) { const x = t.poolX / PX_M, y = t.poolY / PX_M, r = t.radius / PX_M * 0.82, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${t.isPit ? 0.45 : 0.62})`); q.addColorStop(0.4, `rgba(255,255,255,${t.isPit ? 0.22 : 0.30})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+      g.globalCompositeOperation = 'screen'; for (const t of stadiumLights) lightPool(g, t, PX_M, '255,255,255', t.isPit ? 0.6 : 0.8);
       if (u.map.value) u.map.value.dispose(); const t = u.map.value = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = 1001; u.ext.value.set(DAY.hx, DAY.hy);
     }
-    /** Night lights in the 3D view: a soft halo on every lamp and a faint beam down to the track. Where the track has no lamp post, a light tower stands behind the fence */
+    /** Night lights in the 3D view: a soft halo on every lamp and a faint beam down to the track. */
     function buildNightLights() {
-      const T = THREE, G = C3.nightLights = new T.Group(), old = C3.lamps.geometry.attributes.position, heads = [], posts = new MeshMaker(), col = hexLin('#8b939c');
-      for (let i = 0; i < old.count; i++) { const x = old.getX(i), y = old.getY(i), z = old.getZ(i), f = ovalFrameAt(x, z), o = DAY.oval[f.i]; heads.push([x, y, z, Math.abs(f.lat) < f.hw + 26 ? o : null]); }
-      const n = DAY.oval.length;
-      for (let i = 0; i < n; i += 12) {
-        const p = DAY.oval[i], q = DAY.oval[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, x = p[0] - (q[1] - p[1]) / L * (p[2] / 2 + 3.6), z = p[1] + (q[0] - p[0]) / L * (p[2] / 2 + 3.6);
-        if (heads.some((h) => h[3] && Math.hypot(h[0] - x, h[2] - z) < 52)) continue;
-        const h0 = p[2] * Math.tan(p[3] * Math.PI / 180), an = Math.atan2(p[1] - z, p[0] - x); posts.box(x, h0 - 2, z, 0.28, 19, 0.28, an, col); posts.box(x, h0 + 17, z, 0.35, 1.3, 3.2, an, hexLin('#cdd4dc')); heads.push([x + Math.cos(an) * 0.6, h0 + 17.6, z + Math.sin(an) * 0.6, p]);
-      }
+      // blending 5 with 209 / 201 is 'screen': lamps in a long row stay lamps and do not add up to a white streak
+      const T = THREE, G = C3.nightLights = new T.Group(), old = C3.lamps.geometry.attributes.position, heads = [];
+      buildLights().forEach((t, i) => { const px = t.poolX / PX_M, pz = t.poolY / PX_M; heads.push([old.getX(i), old.getY(i), old.getZ(i), t.outer ? DAY.oval[ovalFrameAt(px, pz).i] : [px, pz, 0, 0]]); });
       C3.heads = heads; const at = (g, k, a, w) => g.setAttribute(k, new T.Float32BufferAttribute(a, w));
-      if (posts.p.length) { const m = new T.Mesh(posts.geo(), shadeMat(new T.MeshLambertMaterial({ vertexColors: true }))); m.castShadow = true; m.material.shadowSide = T.DoubleSide; G.add(m); }
       { const g = new T.BufferGeometry(); at(g, 'position', heads.flatMap((h) => h.slice(0, 3)), 3);
-        const soft = canvasTex(128, 128, (c) => { const q = c.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,252,240,0.85)'); q.addColorStop(0.07, 'rgba(255,248,228,0.42)'); q.addColorStop(0.25, 'rgba(214,226,250,0.15)'); q.addColorStop(0.6, 'rgba(190,210,245,0.045)'); q.addColorStop(1, 'rgba(180,200,240,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); }, false);
-        C3.halo = new T.Points(g, new T.PointsMaterial({ size: 62, map: soft, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); C3.halo.frustumCulled = false; C3.halo.renderOrder = 6; G.add(C3.halo); }
+        const soft = canvasTex(128, 128, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 128, 128); const q = c.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,252,240,0.85)'); q.addColorStop(0.07, 'rgba(255,248,228,0.42)'); q.addColorStop(0.25, 'rgba(214,226,250,0.15)'); q.addColorStop(0.6, 'rgba(190,210,245,0.045)'); q.addColorStop(1, 'rgba(180,200,240,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128); }, false);
+        C3.halo = new T.Points(g, new T.PointsMaterial({ size: 62, map: soft, transparent: true, depthWrite: false, blending: 5, blendSrc: 209, blendDst: 201, blendSrcAlpha: 200, blendDstAlpha: 201, fog: false })); C3.halo.frustumCulled = false; C3.halo.renderOrder = 6; G.add(C3.halo); }
       { const a = [], b = [], c = [], ix = []; heads.filter((h) => h[3]).forEach((h) => { const o = h[3], k = a.length / 3; for (const [s, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { a.push(h[0], h[1], h[2]); b.push(o[0], o[2] / 2 * Math.tan(o[3] * Math.PI / 180), o[1]); c.push(s, t); } ix.push(k, k + 1, k + 2, k, k + 2, k + 3); });
         const g = new T.BufferGeometry(); at(g, 'position', a, 3); at(g, 'to', b, 3); at(g, 'corner', c, 2); g.setIndex(ix); const u = shadeU();
-        C3.beams = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { time: u.time, k: C3.beamK = { value: 1 } },
+        C3.beams = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: 5, blendSrc: 209, blendDst: 201, blendSrcAlpha: 200, blendDstAlpha: 201, uniforms: { time: u.time, k: C3.beamK = { value: 1 } },
           vertexShader: `attribute vec3 to; attribute vec2 corner; varying vec2 q; varying float vD; varying vec3 vP;
             void main() { vec3 p = mix(position, to, corner.y), ax = normalize(to - position), side = normalize(cross(ax, p - cameraPosition)); p += side * corner.x * mix(1.6, 13.0, corner.y); q = corner; vP = p; vD = distance(p, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
           fragmentShader: `uniform float time, k; varying vec2 q; varying float vD; varying vec3 vP;
-            void main() { float e = 1.0 - q.x * q.x; float drift = 0.78 + 0.22 * sin(vP.x * 0.11 + time * 0.35) * sin(vP.y * 0.23 - time * 0.22 + vP.z * 0.09); float a = e * e * pow(1.0 - q.y, 1.35) * drift * smoothstep(8.0, 45.0, vD) * exp(-vD / 800.0) * 0.95 * k; gl_FragColor = vec4(vec3(0.86, 0.92, 1.0) * a, a); }` }));
+            void main() { float e = 1.0 - q.x * q.x; float drift = 0.78 + 0.22 * sin(vP.x * 0.11 + time * 0.35) * sin(vP.y * 0.23 - time * 0.22 + vP.z * 0.09); float a = e * e * pow(1.0 - q.y, 1.35) * drift * smoothstep(8.0, 45.0, vD) * exp(-vD / 420.0) * 0.95 * k; gl_FragColor = vec4(vec3(0.86, 0.92, 1.0) * a * a * 0.8, 1.0); }` }));
         C3.beams.frustumCulled = false; C3.beams.renderOrder = 6; G.add(C3.beams); }
       C3.world.add(G);
     }
@@ -303,7 +339,8 @@
         const n = SHADE.size[lv] || 512; if (S.shadow.mapSize.x !== n) { S.shadow.mapSize.set(n, n); if (S.shadow.map) { S.shadow.map.dispose(); S.shadow.map = null; } }
       }
       if (C3.lightFor !== stadiumLights || !C3.nightLights || C3.nightLights.parent !== C3.world) { C3.lightFor = stadiumLights; if (!C3.nightLights || C3.nightLights.parent !== C3.world) buildNightLights(); paintLightMap(); }
-      const night = timeOfDay === 'night'; C3.nightLights.visible = timeOfDay !== 'day'; C3.beams.visible = lv !== 'off'; C3.beamK.value = night ? 1 : 0.35; C3.halo.material.opacity = night ? 1 : 0.4; shadeU().time.value = C3.t;
+      const night = timeOfDay === 'night'; C3.nightLights.visible = timeOfDay !== 'day'; C3.poleMesh.visible = timeOfDay !== 'day' || DAY.id !== 'pocono';   // Pocono has no track lights, so its towers are only there when they are lit
+      C3.beams.visible = lv !== 'off'; C3.beamK.value = night ? 1 : 0.35; C3.halo.material.color.setScalar(night ? 0.8 : 0.3); shadeU().time.value = C3.t;
       { // floodlights pass over the driver one after another, and their shadows sweep across the cabin
         const x = player.x / PX_M, y = player.y / PX_M, h0 = P.elements[13] + 1, D = C3.lampDir = C3.lampDir || new T.Vector3(); D.set(0, 0.0004, 0); let pool = 0;
         for (const h of C3.heads) { const dx = h[0] - x, dz = h[2] - y, q = dx * dx + dz * dz; if (q > 14400) continue; const dy = h[1] - h0, w = 1 / (q + 260) ** 1.5; D.x += dx * w; D.y += dy * w; D.z += dz * w; pool += 1100 / (q + 700); }
