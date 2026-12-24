@@ -1,7 +1,0 @@
-const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:640,height:360}});p.on('pageerror',e=>console.log('ERR',e.message));await p.addInitScript(()=>{window.__q=[];window.requestAnimationFrame=f=>{__q.push(f);return 1}});await p.goto('file://'+process.argv[2]);
-console.log(process.argv[2],await p.evaluate(()=>{const o=[];const med=a=>{a.sort((x,y)=>x-y);return a[a.length>>1].toFixed(2)};
-let T0=0;const step=()=>{T0+=16.7;const q=__q;__q=[];q.forEach(f=>f(T0))};
-for(const t of ['daytona','pocono']){selectedTrack=t;cameraMode='cockpit';timeOfDay='night';lastTime=T0;startRace();for(let i=0;i<4;i++)step();const gl=C3.gl;gl.info.autoReset=false;gl.info.reset();step();o.push(t+' calls '+gl.info.render.calls+' tris '+gl.info.render.triangles);
-const R=gl.render;gl.render=()=>{};let m=[];for(let i=0;i<120;i++){const s=performance.now();step();m.push(performance.now()-s)}o.push(' in-car game code ms '+med(m));gl.render=R;
-m=[];for(const res of [12,16]){for(let i=0;i<24;i++){const c=document.createElement('canvas');c.width=c.height=514;const g=c.getContext('2d'),x=-600+i*50,y=[430,300,-200][i%3],w=512/res;g.setTransform(res,0,0,res,-x*res,-y*res);const s=performance.now();renderWorld(g,{x0:x,y0:y,x1:x+w,y1:y+w},res);g.getImageData(0,0,1,1);m.push(performance.now()-s)}}o.push(' tile ms median '+med(m)+' max '+Math.max(...m).toFixed(0))}
-return o.join('\n')}));await b.close()})()
