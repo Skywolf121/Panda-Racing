@@ -1,0 +1,48 @@
+{
+  "version": "0.3.0",
+  "style": "Tung-GT3-TrueScale-2.5D",
+  "textures": {
+    "asphaltTrack": {
+      "src": "assets/textures/asphalt_track.png",
+      "fallback": "#34383f"
+    },
+    "asphaltPit": {
+      "src": "assets/textures/asphalt_pit.png",
+      "fallback": "#3b4047"
+    },
+    "grassTurf": {
+      "src": "assets/textures/grass_turf.png",
+      "fallback": "#557f3e"
+    },
+    "waterLake": {
+      "src": "assets/textures/water_lake.png",
+      "fallback": "#1f6f8c"
+    },
+    "grandstandSeats": {
+      "src": "assets/textures/grandstand_seats.png",
+      "fallback": "#8b929c"
+    }
+  },
+  "decals": {
+    "daytonaEmblem": "assets/decals/daytona_emblem.png"
+  },
+  "props": {
+    "palmCrown": "assets/props/palm_crown.png",
+    "treeCanopies": [
+      "assets/props/tree_canopy_0.png",
+      "assets/props/tree_canopy_1.png",
+      "assets/props/tree_canopy_2.png",
+      "assets/props/tree_canopy_3.png",
+      "assets/props/tree_canopy_4.png",
+      "assets/props/tree_canopy_5.png"
+    ],
+    "pitWagons": [
+      "assets/props/pit_wagon_0.png",
+      "assets/props/pit_wagon_1.png",
+      "assets/props/pit_wagon_2.png",
+      "assets/props/pit_wagon_3.png",
+      "assets/props/pit_wagon_4.png",
+      "assets/props/pit_wagon_5.png"
+    ]
+  }
+}
