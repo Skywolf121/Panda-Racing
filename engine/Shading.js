@@ -348,7 +348,8 @@
         if (night) { D.normalize(); if (D.y < 0.35) D.y = 0.35; C3.inSun.position.copy(D.normalize()).applyQuaternion(C3.q); C3.inSun.intensity = 0.4 + 3.2 * C3.pool; }
       }
       const d = C3.sunDir, X = C3.shX = C3.shX || new T.Vector3(), Y = C3.shY = C3.shY || new T.Vector3(), t = S.target.position, px = SHADE.half * 2 / S.shadow.mapSize.x;
-      t.set(player.x / PX_M + Math.sin(player.heading) * SHADE.ahead, P.elements[13], player.y / PX_M - Math.cos(player.heading) * SHADE.ahead);
+      const at = C3.shadeAt || player, ahead = C3.shadeAt ? 0 : SHADE.ahead;      // the pit chief looks from the booth, not from the car
+      t.set(at.x / PX_M + Math.sin(at.heading) * ahead, P.elements[13], at.y / PX_M - Math.cos(at.heading) * ahead);
       X.set(0, 1, 0).cross(d).normalize(); Y.crossVectors(d, X);                       // step by whole shadow pixels, so edges do not crawl
       t.addScaledVector(X, Math.round(t.dot(X) / px) * px - t.dot(X)); t.addScaledVector(Y, Math.round(t.dot(Y) / px) * px - t.dot(Y));
       S.position.copy(t).addScaledVector(d, 500); C3.inSun.position.multiplyScalar(4); C3.gl.shadowMap.needsUpdate = lv !== 'off';

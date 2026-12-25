@@ -233,15 +233,11 @@
     }
 
     function bindLayoutChoices() { bindChoiceGroup('#layout-choices', 'layout', (v) => { trackLayout = v; }); }
-    document.getElementById('btn-disc-oval').addEventListener('click', () => {
-      showMenuScreen('screen-oval-series', 'DISCIPLINES / <b>OVAL SERIES</b>');
-    });
-    document.getElementById('btn-back-disciplines').addEventListener('click', () => {
-      showMenuScreen('screen-disciplines', '<b>DISCIPLINES</b>');
-    });
-    /** Race setup page of the chosen series, with its own path at the top */
+    /** Race setup page of the chosen series (or Time Trial), with its own path at the top */
     function showRaceSetup() {
-      const road = !!getActiveSeries().road, name = { gen5: '2010s GEN 5', mx5: 'MAZDA MX-5 CUP' }[selectedSeries] || 'MODERN';
+      if (timeTrialMode) { MenuUI.openTimeTrial(); return; }
+      const ser = getActiveSeries(), road = !!ser.road;
+      const name = (ser.shortName || ser.name || 'MODERN').toUpperCase();
       showMenuScreen('screen-race-setup', `DISCIPLINES / ${road ? 'ROAD' : 'OVAL'} / <b>${name} SETUP</b>`);
     }
     /**
@@ -250,16 +246,19 @@
      */
     const SETUP = { now: 'oval', oval: { layout: 'oval', field: 36, laps: 8, tod: 'night', grids: [20, 36, 40], lapSet: [5, 8, 15] }, road: { layout: 'road', field: 20, laps: 3, tod: 'day', grids: [12, 20, 30], lapSet: [3, 5, 8] } };
     function pickSeries(id) {
+      timeTrialMode = false;
+      const mine = job; setJob('driver');
       selectedSeries = id; const ser = getActiveSeries(), kind = ser.road ? 'road' : 'oval', select = (group, attr, v) => document.querySelectorAll(`#${group} .choice-btn`).forEach((b) => b.classList.toggle('selected', b.dataset[attr] === String(v)));
       if (kind !== SETUP.now) {
         Object.assign(SETUP[SETUP.now], { layout: trackLayout, field: fieldSize, laps: raceLaps, tod: timeOfDay }); SETUP.now = kind;
         const s = SETUP[kind]; trackLayout = s.layout; fieldSize = s.field; raceLaps = s.laps; timeOfDay = s.tod;
         document.querySelectorAll('#grid-choices .choice-btn').forEach((b, i) => { b.dataset.grid = b.textContent = s.grids[i]; }); document.querySelectorAll('#lap-choices .choice-btn').forEach((b, i) => { b.dataset.laps = b.textContent = s.lapSet[i]; });
         select('grid-choices', 'grid', fieldSize); select('lap-choices', 'laps', raceLaps); select('layout-choices', 'layout', trackLayout); select('tod-choices', 'tod', timeOfDay); syncTodUI();
-        document.getElementById('layout-block').style.display = ser.road ? 'none' : ''; document.getElementById('car-title').textContent = ser.road ? 'Paint Scheme' : 'Manufacturer';
+        document.getElementById('layout-block').style.display = ser.road ? 'none' : '';
       }
-      document.querySelectorAll('#car-choices .choice-btn').forEach((b) => { const t = b.dataset.stock = b.dataset.stock || b.innerHTML, l = ser.buttons && ser.buttons[b.dataset.car]; b.innerHTML = l ? `${l[0]}<small>${l[1]}</small>` : t; });
-      syncSeriesUI(); showRaceSetup();
+      if (ser.road) trackLayout = 'road';   // a time trial may have left it on the oval
+      if (typeof MenuUI !== 'undefined' && MenuUI.syncRaceCars) MenuUI.syncRaceCars();
+      setJob(mine); syncSeriesUI(); showRaceSetup();
     }
     function syncSeriesUI() {
       const ser = getActiveSeries();
@@ -270,25 +269,9 @@
       if (spEl) spEl.textContent = ser.specLine;
       renderPreviewCar();
     }
-    document.getElementById('btn-series-modern').addEventListener('click', () => {
-      pickSeries('modern');
-    });
-    document.getElementById('btn-series-gen5').addEventListener('click', () => {
-      pickSeries('gen5');
-    });
-    document.getElementById('btn-series-mx5').addEventListener('click', () => {
-      pickSeries('mx5');
-    });
-    document.getElementById('btn-disc-road').addEventListener('click', () => {
-      showMenuScreen('screen-road-series', 'DISCIPLINES / <b>ROAD SERIES</b>');
-    });
-    document.getElementById('btn-back-road').addEventListener('click', () => {
-      showMenuScreen('screen-disciplines', '<b>DISCIPLINES</b>');
-    });
     bindLayoutChoices();
     document.getElementById('btn-back-series').addEventListener('click', () => {
-      const road = !!getActiveSeries().road;
-      showMenuScreen(road ? 'screen-road-series' : 'screen-oval-series', `DISCIPLINES / <b>${road ? 'ROAD' : 'OVAL'} SERIES</b>`);
+      MenuUI.openDiscipline(getActiveSeries().discipline || (getActiveSeries().road ? 'road' : 'oval'));
     });
 
     function resize() {
@@ -308,6 +291,7 @@
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       keys.add(k);
+      if (chiefOn) return;
       if (k === 'r' && raceActive && player && racePhase === 'racing' && pitState === 'track') resetPlayerToTrack();
       if (k === 'c' && raceActive && !e.repeat) nextCamera();
       if (k === 'm' && raceActive) { mapViewMode = !mapViewMode; mapBtn.classList.toggle('active-mode', mapViewMode); }
@@ -375,12 +359,7 @@
       });
     }
 
-    bindChoiceGroup('#track-choices', 'track', (v) => {
-      selectedTrack = v; const p = v === 'pocono', small = (k) => document.querySelector(`#layout-choices [data-layout="${k}"] small`);
-      document.getElementById('layout-title').textContent = p ? 'Pocono Layout' : 'Daytona Layout';
-      small('oval').textContent = p ? '2.50 mi • 3 turns: 14°, 8°, 6°' : '2.50 mi • 31° banking';
-      small('road').textContent = p ? '2.5 mi • Turns 1 + 2, then infield' : '3.56 mi • infield + bus stop';
-    });
+    // #track-choices dynamically rendered and bound by MenuUI.init()
     bindChoiceGroup('#start-choices', 'start', (v) => { startType = v; });
     bindChoiceGroup('#cam-choices', 'cam', (v) => { cameraMode = v; syncCamUI(); });
     bindChoiceGroup('#grid-choices', 'grid', (v) => { fieldSize = parseInt(v, 10); });
@@ -430,6 +409,7 @@
       sfx.update(false, 0, 0, 0, 'track', 'racing');
       statusBanner.style.display = 'none';
       raceHudRoot.style.display = 'none';
+      TimeTrial.updateHud(0);
       showRaceSetup();
       menuOverlay.style.display = 'flex';
     });
@@ -444,7 +424,7 @@
     let resetDamagePending = false;
     let viewZoom = 1;                            // mouse wheel or + / - in the overhead views
     function zoomView(k) { viewZoom = Math.max(0.6, Math.min(3, viewZoom * k)); }
-    window.addEventListener('wheel', (e) => { if (raceActive && (cameraMode !== 'cockpit' && cameraMode !== 'chase3d') && !settingsOpen()) zoomView(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: true });
+    window.addEventListener('wheel', (e) => { if (raceActive && !chiefOn && (cameraMode !== 'cockpit' && cameraMode !== 'chase3d') && !settingsOpen()) zoomView(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: true });
     window.addEventListener('keydown', (e) => { if (raceActive && (cameraMode !== 'cockpit' && cameraMode !== 'chase3d')) { if (e.key === '=' || e.key === '+') zoomView(1.15); if (e.key === '-') zoomView(1 / 1.15); } });
     function startRace() {
       sfx.init();
@@ -454,7 +434,7 @@
       stadiumLights = buildLights();
       BASE_TOP_SPEED = 90.3 * PX_M * getActiveSeries().topSpeedMult;
       OBB_HALF_L = 45.5 * (getActiveSeries().carLengthM || 4.92) / 4.92; OBB_HALF_W = 20 * (getActiveSeries().carWidthM || 1.98) / 1.98;
-      if (roadRacing()) { ROAD_NOW = { ...ROAD, ...getActiveSeries().road }; buildRoadLine(); }
+      if (roadRacing()) { const _ser = getActiveSeries(); ROAD_NOW = { ...ROAD, ..._ser.road, ...(_ser.carPhysics && _ser.carPhysics[selectedCar] || {}) }; buildRoadLine(); }
       SurfaceHistory.clear();
       skidMarks = [];
       sparks = [];
@@ -480,21 +460,23 @@
         standingGoDelay = 3.85 + Math.random() * 0.85;
       }
 
+      const activeFieldSize = timeTrialMode ? 1 : fieldSize;
+      const effStartType = timeTrialMode ? 'rolling' : startType;
+      if (timeTrialMode) { racePhase = 'rolling_pace'; }
       const grid = getActiveSeries().grid || GRID_2026, paints = getActiveSeries().liveries || AI_LIVERIES;
-      const aiCount = Math.min(grid.length, fieldSize - 1);
-      const baseGridOffset = startType === 'rolling' ? 46 : 3;
+      const aiCount = Math.min(grid.length, activeFieldSize - 1);
+      const baseGridOffset = timeTrialMode ? 26 : (effStartType === 'rolling' ? 46 : 3);
       const rowSpacing = 3; // 9 m per row (nodes are 3 m apart)
-      const initSpeed = startType === 'rolling' ? PACE_SPEED : 0;
+      const initSpeed = effStartType === 'rolling' ? PACE_SPEED : 0;
 
       resetDamagePending = true;
-      // Player starts mid-pack so you immediately get thrilling pack racing!
-      const playerGridSlot = Math.min(aiCount, Math.floor(fieldSize * 0.48));
+      const playerGridSlot = timeTrialMode ? 0 : Math.min(aiCount, Math.floor(activeFieldSize * 0.48));
       let aiIdx = 0;
 
-      for (let slot = 0; slot < fieldSize; slot++) {
+      for (let slot = 0; slot < activeFieldSize; slot++) {
         const row = Math.floor(slot / 2);
         const startIdx = (spline.length - baseGridOffset - row * rowSpacing + spline.length * 2) % spline.length;
-        const lane = slot % 2 === 0 ? -42 : 42;
+        const lane = timeTrialMode ? 0 : (slot % 2 === 0 ? -42 : 42);
         const f = spline[startIdx];
 
         if (slot === playerGridSlot) {
@@ -542,7 +524,7 @@
             isPlayer: false,
             make: driver.make,
             number: driver.number,
-            livery: paints[(aiIdx - 1) % paints.length],
+            livery: driver.livery || paints[(aiIdx - 1) % paints.length],
             x: f.x + f.nx * lane,
             y: f.y + f.ny * lane,
             heading: f.heading,
@@ -588,7 +570,9 @@
       pitCard.style.display = 'none';
       startGantry.style.display = 'flex';
       setGantryLeds([null, null, null, null, null]);
+      TimeTrial.resetSession();
       raceActive = true;
+      startChief();
     }
 
     document.getElementById('start-btn').addEventListener('click', startRace);
@@ -637,7 +621,8 @@
           racePhase = 'racing';
           greenBannerTimer = 1.6;
           setGantryLeds(['green', 'green', 'green', 'green', 'green']);
-          gantryText.textContent = 'GREEN FLAG! GO! GO! GO!';
+          gantryText.textContent = timeTrialMode ? 'TIME TRIAL — GO! SET YOUR BEST LAP' : 'GREEN FLAG! GO! GO! GO!';
+          if (timeTrialMode) TimeTrial.onGreenFlag(raceElapsed);
           sfx.playBeep(true);
         }
       } else {
@@ -669,7 +654,7 @@
 
       for (let i = 0; i < cars.length; i++) {
         const a = cars[i];
-        if ((a.isPlayer && pitState !== 'track') || a.spinTimer > 0) continue;
+        if ((a.isPlayer && pitState !== 'track') || a.spinTimer > 0 || a.pit) continue;
         const afx = Math.sin(a.heading), afy = -Math.cos(a.heading);
         const arx = Math.cos(a.heading), ary = Math.sin(a.heading);
         let aheadInWake = 0;
@@ -677,7 +662,7 @@
         for (let j = 0; j < cars.length; j++) {
           if (i === j) continue;
           const b = cars[j];
-          if ((b.isPlayer && pitState !== 'track') || b.spinTimer > 0) continue;
+          if ((b.isPlayer && pitState !== 'track') || b.spinTimer > 0 || b.pit) continue;
 
           const dx = b.x - a.x;
           const dy = b.y - a.y;
@@ -811,7 +796,7 @@
 
     /** The outer wall is hit where it really stands: measured half-width from the centreline, all the way round */
     function clampCarToWall(c, track, playSfx = false) {
-      if (c.isPlayer && (pitState === 'servicing' || pitState === 'entering_stall')) return;
+      if (c.pit || c.isPlayer && (pitState === 'servicing' || pitState === 'entering_stall')) return;
       c.ovalIdx = trackLayout === 'oval' && !c.isPlayer ? c.splineIdx : nearestIndexOn(ovalSpline, c.x, c.y, c.ovalIdx === undefined ? -1 : c.ovalIdx);
       const sp = ovalSpline[c.ovalIdx];
       const lat = (c.x - sp.x) * sp.nx + (c.y - sp.y) * sp.ny;
@@ -829,7 +814,7 @@
         } else {
           // Scrape along the wall and get turned parallel to it
           const off = angleDiff(sp.heading, c.heading - (c.spinOff || 0));
-          if (c.isPlayer) {
+          if (c.isPlayer && !chiefOn) {
             const into = off < 0 ? c.speed / PX_M * Math.sin(Math.min(1.57, -off)) : 0;
             takeHit(into, WEAR.wallHit);
             rubWall(into, Math.min(1.57, Math.abs(off)));
@@ -838,7 +823,7 @@
           if (playSfx && pen > 2.0) { spawnSparks(c.x + sp.nx * 20, c.y + sp.ny * 20, 4); sfx.playBump(0.45, false); }
         }
       }
-      if (!c.isPlayer) {
+      if (!c.isPlayer || chiefOn) {
         // Computer cars stay on the course (oval cars may dip onto the apron)
         const s = spline[c.splineIdx], l = (c.x - s.x) * s.nx + (c.y - s.y) * s.ny;
         const inn = -(s.hw + (trackLayout === 'oval' ? 70 : 24)), outl = s.hw + 24;
@@ -876,7 +861,7 @@
     }
 
     function triggerCarSpin(target, pushNx, pushNy, lateralForce, yawSign, torqueScale) {
-      if (target.isPlayer) return;
+      if (target.isPlayer && !chiefOn) return;
       const curVx = target.spinTimer > 0 ? target.vx : Math.sin(target.heading) * target.speed;
       const curVy = target.spinTimer > 0 ? target.vy : -Math.cos(target.heading) * target.speed;
       target.vx = curVx + pushNx * lateralForce;
@@ -908,11 +893,11 @@
       for (let iter = 0; iter < 4; iter++) {
         for (let i = 0; i < cars.length; i++) {
           const a = cars[i];
-          if (a.isPlayer && pitState !== 'track') continue;
+          if (a.isPlayer && pitState !== 'track' || a.pit) continue;
 
           for (let j = i + 1; j < cars.length; j++) {
             const b = cars[j];
-            if (b.isPlayer && pitState !== 'track') continue;
+            if (b.isPlayer && pitState !== 'track' || b.pit) continue;
 
             const bdx = b.x - a.x, bdy = b.y - a.y;
             if (bdx * bdx + bdy * bdy > 116 * 116) continue;
@@ -931,11 +916,11 @@
               const bfx = Math.sin(b.heading), bfy = -Math.cos(b.heading);
               const headingAlign = afx * bfx + afy * bfy;
               const fwdDot = hit.nx * afx + hit.ny * afy;
-              const involvesPlayer = a.isPlayer || b.isPlayer;
+              const involvesPlayer = !chiefOn && (a.isPlayer || b.isPlayer);      // in the pit chief's race every car is a computer car
 
               const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
               const closingSpeed = -(rvx * hit.nx + rvy * hit.ny);
-              if (involvesPlayer) takeCarHit(a.isPlayer ? b : a, closingSpeed / PX_M);
+              if (involvesPlayer) takeCarHit(a.isPlayer ? b : a, closingSpeed / PX_M); else if (chiefOn) chiefHit(a, b, closingSpeed / PX_M);
 
               if (Math.abs(fwdDot) > 0.78 && headingAlign > 0.92 && a.spinTimer <= 0 && b.spinTimer <= 0) {
                 // Smooth, realistic bump draft
@@ -943,7 +928,7 @@
                 const pushed = fwdDot > 0 ? b : a;
                 const combinedPace = Math.max(pusher.speed, pushed.speed);
                 if (DAY.id === 'pocono') shoveCar(pusher, pushed);
-                else if (pushed.isPlayer && (pushed.flat || pushed.damage > 25)) {
+                else if ((pushed.isPlayer || chiefOn) && (pushed.flat || pushed.damage > 25 || pushed.fuel <= 0)) {
                   pusher.speed = pushed.speed;             // a hurt car cannot be shoved back up to race speed
                 } else {
                   pushed.speed = Math.min(BASE_TOP_SPEED * 1.055, combinedPace + 11);
@@ -967,7 +952,7 @@
                 // Only trigger realistic spins AFTER the opening 4.5s launch window,
                 // never on gentle AI-on-AI pack rubbing, and always with momentum/control cost to the striker!
                 const checkSpin = (striker, victim, nxToVictim, nyToVictim, victimSide, victimLongOff) => {
-                  if (victim.isPlayer || startGraceActive) return false;
+                  if (victim.isPlayer && !chiefOn || startGraceActive) return false;
                   if (victim.spinTimer > 0) {
                     victim.vx += nxToVictim * Math.max(20, closingSpeed * 0.45);
                     victim.vy += nyToVictim * Math.max(20, closingSpeed * 0.45);
@@ -975,7 +960,7 @@
                   }
 
                   // AI-on-AI stays clean unless there is an extreme T-bone / wreck impact
-                  if (!striker.isPlayer) {
+                  if (!striker.isPlayer || chiefOn) {
                     if (closingSpeed > BUMP.slam * PX_M && victim.packDensity <= 1) {
                       const yawDir = victimSide >= 0 ? -1 : 1;
                       triggerCarSpin(victim, nxToVictim, nyToVictim, 110, yawDir, 2.2);

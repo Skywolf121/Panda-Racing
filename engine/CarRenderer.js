@@ -761,6 +761,7 @@
     /** Paint scheme, clipped to the body. Bold flat bands like a printed wrap */
     function paintScheme(g, lv) {
       const a = lv.secondary, b = lv.accent, poly = (col, d) => shape(g, d, col, 0);
+      if (kitPaint(g, lv)) return;   // patterns of the older cars, StockCarKit.js
       if (lv.pattern === 'tiger') {
         poly(a, 'M24,-6 L15.6,4 L13,46 L24,48 Z'); for (let i = 0; i < 5; i++) poly(lv.primary, `M24,${4 + i * 9} L14,${12 + i * 9} L16.5,${14 + i * 9} L24,${8.6 + i * 9} Z`);
         for (let i = 0; i < 3; i++) poly(a, `M24,${-42 + i * 7} L${13 + i * 0.8},${-31 + i * 6} L24,${-37.6 + i * 7} Z`); poly(b, 'M24,-9 L15.2,2.4 L14.6,6 L24,-5.4 Z');
@@ -806,8 +807,10 @@
       const top = +A.roofPath.match(/M0,(-?[\d.]+)/)[1], end = +A.back.match(/M0,([\d.]+)/)[1], base = +A.shield.match(/M0,(-[\d.]+)/)[1];
       glass(g, A.shield, [base + 6.4, top]); glass(g, A.back, [end, end + 5]); noTailDecals = skin; A.tail(g, lv); noTailDecals = false;   // the 3D car wears them on its tail panel instead
       // windshield banner
+      if (!A.noBanner) {
       g.save(); g.clip(whole(A.shield)); g.fillStyle = '#12151b'; g.beginPath(); g.moveTo(-18, top + 4); g.lineTo(18, top + 4); g.lineTo(18, top - 3.2); g.quadraticCurveTo(0, top - 6.6, -18, top - 3.2); g.fill(); g.restore(); inked(g, A.shield, 0.8);
       lettering(g, lv.sponsor || 'APEX', 0, top - 2.5, 4.1, '#ffffff', 17);
+      }
       g.strokeStyle = INK; g.lineWidth = 0.6; g.beginPath(); g.moveTo(1.5, base + 0.6); g.lineTo(-5.6, base + 5.4); g.stroke();
       // roof with its stripes, number plate, antenna and flaps
       const roof = whole(A.roofPath); g.fillStyle = roofCol; g.fill(roof); g.save(); g.clip(roof);

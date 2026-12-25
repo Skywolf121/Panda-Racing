@@ -3,6 +3,125 @@
     // =========================================================================
     let lastTime = performance.now();
 
+    /** One computer driver on an oval: lanes, drafting, cooling, spins and recovery */
+    function ovalDriver(ai, dt) {
+      if (racePhase === 'standing_hold') {
+        ai.speed = 0; ai.vx = 0; ai.vy = 0;
+        return;
+      }
+
+      // ACTIVE SPINOUT STATE: decoupled velocity + yaw spin + tire smoke & dual skids
+      if (ai.spinTimer > 0) {
+        ai.spinTimer -= dt;
+        const oldX = ai.x, oldY = ai.y;
+        ai.x += ai.vx * dt;
+        ai.y += ai.vy * dt;
+        ai.heading += ai.angVel * dt;
+
+        // Tire scrub friction slows the sliding car down realistically
+        const drag = Math.pow(0.24, dt);
+        ai.vx *= drag;
+        ai.vy *= drag;
+        ai.angVel *= Math.pow(0.18, dt);
+        ai.speed = Math.hypot(ai.vx, ai.vy);
+
+        // Dual skid marks & tire smoke while sliding
+        if (ai.speed > 75) {
+          const rx = Math.cos(ai.heading) * 14, ry = Math.sin(ai.heading) * 14;
+          skidMarks.push({ x1: oldX - rx, y1: oldY - ry, x2: ai.x - rx, y2: ai.y - ry });
+          skidMarks.push({ x1: oldX + rx, y1: oldY + ry, x2: ai.x + rx, y2: ai.y + ry });
+          if (skidMarks.length > 260) skidMarks.splice(0, 2);
+          if (Math.random() < 0.8) spawnSmoke(ai.x, ai.y, ai.vx, ai.vy, 2);
+        }
+
+        // End spin early once car has scrubbed speed and yaw settles
+        if (ai.speed < 85 && Math.abs(ai.angVel) < 0.6) {
+          ai.spinTimer = 0;
+        }
+        return;
+      }
+
+      if (ai.recoverTimer > 0) ai.recoverTimer -= dt;
+
+      if (racePhase === 'racing') {
+        let laneNudge = 0;
+        if (ai.beingPushedTimer <= 0) {
+          for (const other of cars) {
+            if (other === ai) continue;
+            const dx = other.x - ai.x, dy = other.y - ai.y;
+            if (dx * dx + dy * dy > 160 * 160) continue;
+            const dist = Math.hypot(dx, dy) || 1;
+            const fwd = (dx * Math.sin(ai.heading) + dy * (-Math.cos(ai.heading))) / dist;
+            if (fwd > 0.78) {
+              laneNudge = ai.aiLaneOffset > 0 ? -84 : 84;
+              break;
+            }
+          }
+        }
+        const room = Math.max(8, spline[ai.splineIdx].hw - 34);
+        let desiredLane = Math.max(-room, Math.min(room, ai.baseLane + laneNudge));
+        desiredLane = coolLane(ai, desiredLane, room);
+        const slow = chiefOn ? slowCarAhead(ai, desiredLane) : player, gapAhead = (slow.splineIdx - ai.splineIdx + spline.length) % spline.length;
+        if (gapAhead < 60 && slow.speed < ai.speed - 6 * PX_M && Math.abs(desiredLane - slow.lat) < 66) {
+          const up = slow.lat + 68, down = slow.lat - 68;
+          desiredLane = up > room ? down : down < -room ? up : (ai.aiLaneOffset >= slow.lat ? up : down);
+        }
+        ai.aiLaneOffset += (desiredLane - ai.aiLaneOffset) * Math.min(1, dt * 1.8);
+      }
+
+      const targetIdx = (ai.splineIdx + 2 + Math.round(ai.speed * 0.26 / (3 * PX_M))) % spline.length;
+      const tf = spline[targetIdx];
+      const goalX = tf.x + tf.nx * ai.aiLaneOffset;
+      const goalY = tf.y + tf.ny * ai.aiLaneOffset;
+
+      const desired = Math.atan2(goalX - ai.x, -(goalY - ai.y));
+      const diff = angleDiff(desired, ai.heading);
+      const maxTurn = ai.recoverTimer > 0 ? 3.4 : 2.6;
+      ai.heading += Math.max(-maxTurn * dt, Math.min(maxTurn * dt, diff * 4.4 * dt));
+
+      const aiTargetSpeed = racePhase === 'rolling_pace'
+        ? PACE_SPEED
+        : Math.min((BASE_TOP_SPEED - 30) * ai.aiSkill * getAeroSpeedMultiplier(ai), spline[(ai.splineIdx + 2) % spline.length].vMax * (0.97 + (ai.aiSkill - 1) * 2)) * heatPace(ai) * chiefPace(ai);
+      const accelRate = ai.recoverTimer > 0 ? 1.1 : 2.1;
+      ai.speed = approachSpeed(ai.speed, aiTargetSpeed, accelRate + 0.3, dt, pullAccel(ai.speed), 26);
+      ai.vx = Math.sin(ai.heading) * ai.speed;
+      ai.vy = -Math.cos(ai.heading) * ai.speed;
+      ai.x += ai.vx * dt;
+      ai.y += ai.vy * dt;
+    }
+
+    /** Laps, distance covered and the checkered flag */
+    function countLaps(track) {
+      // Update Laps & Progress
+      for (const c of cars) {
+        const prev = c.splineIdx;
+        c.splineIdx = nearestSplineIndex(c.x, c.y, c.splineIdx);
+        if (c.splineIdx > spline.length * 0.42 && c.splineIdx < spline.length * 0.58) c.halfway = true;
+        if (racePhase === 'racing' && prev > spline.length * 0.8 && c.splineIdx < spline.length * 0.2 && (c.lap === 0 || c.halfway || c.lap === 1 && !c.crossed)) {
+          const first = c.lap === 1 && !c.crossed && !c.halfway; c.crossed = true; c.halfway = false;
+          if (first) continue;   // taking the green is not a completed lap
+          c.lap++;
+          if (c.isPlayer && timeTrialMode) TimeTrial.onLapComplete(raceElapsed);
+          if (c.isPlayer && !timeTrialMode && c.lap > raceLaps) {
+            const sortedEnd = [...cars].sort((a, b) => b.totalProgress - a.totalProgress);
+            const finalPos = sortedEnd.indexOf(player) + 1;
+            raceActive = false;
+            sfx.update(false, 0, 0, 0, 'track', 'racing');
+            startGantry.style.display = 'none';
+            raceHudRoot.style.display = 'none';
+            statusBanner.textContent = `CHECKERED FLAG • FINISHED P${finalPos}/${cars.length} AT ${track.name.toUpperCase()}${trackLayout === 'road' ? ' ROAD COURSE' : ''}`;
+            statusBanner.style.display = 'block';
+            showRaceSetup();
+            menuOverlay.style.display = 'flex';
+          }
+        }
+        const adjustedIdx = (c.lap === 1 && !c.halfway && c.splineIdx > spline.length * 0.65)
+          ? c.splineIdx - spline.length
+          : c.splineIdx;
+        c.totalProgress = (c.lap - 1) * spline.length + adjustedIdx;
+      }
+    }
+
     function frame(now) {
       requestAnimationFrame(frame);
       realDt = settingsOpen() && raceActive ? 0 : Math.min((now - lastTime) / 1000, 0.05);
@@ -15,11 +134,13 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const inCar = cockpitActive();
+      const inCar = job === 'chief' ? raceActive && initCockpit3D() : cockpitActive();
       if ((cameraMode === 'cockpit' || cameraMode === 'chase3d') && C3.failed) { cameraMode = 'chase'; syncCamUI(); }
       if (!inCar) { setCockpitDom(false); ctx.fillStyle = track.infieldColor; ctx.fillRect(0, 0, w, h); }
 
-      if (raceActive && player) {
+      chiefMode(raceActive && player && job === 'chief');
+      if (raceActive && player && chiefOn) chiefFrame(track, w, h);
+      else if (raceActive && player) {
         let steer = steerInput;
         if (keys.has('a') || keys.has('arrowleft')) steer = -1;
         if (keys.has('d') || keys.has('arrowright')) steer = 1;
@@ -153,122 +274,11 @@
 
         // Update 35-39 AI cars smoothly (including decoupled spinout & recovery physics!)
         if (roadRacing()) roadField(dt);
-        else for (const ai of cars) {
-          if (ai.isPlayer) continue;
-          if (racePhase === 'standing_hold') {
-            ai.speed = 0; ai.vx = 0; ai.vy = 0;
-            continue;
-          }
-
-          // ACTIVE SPINOUT STATE: decoupled velocity + yaw spin + tire smoke & dual skids
-          if (ai.spinTimer > 0) {
-            ai.spinTimer -= dt;
-            const oldX = ai.x, oldY = ai.y;
-            ai.x += ai.vx * dt;
-            ai.y += ai.vy * dt;
-            ai.heading += ai.angVel * dt;
-
-            // Tire scrub friction slows the sliding car down realistically
-            const drag = Math.pow(0.24, dt);
-            ai.vx *= drag;
-            ai.vy *= drag;
-            ai.angVel *= Math.pow(0.18, dt);
-            ai.speed = Math.hypot(ai.vx, ai.vy);
-
-            // Dual skid marks & tire smoke while sliding
-            if (ai.speed > 75) {
-              const rx = Math.cos(ai.heading) * 14, ry = Math.sin(ai.heading) * 14;
-              skidMarks.push({ x1: oldX - rx, y1: oldY - ry, x2: ai.x - rx, y2: ai.y - ry });
-              skidMarks.push({ x1: oldX + rx, y1: oldY + ry, x2: ai.x + rx, y2: ai.y + ry });
-              if (skidMarks.length > 260) skidMarks.splice(0, 2);
-              if (Math.random() < 0.8) spawnSmoke(ai.x, ai.y, ai.vx, ai.vy, 2);
-            }
-
-            // End spin early once car has scrubbed speed and yaw settles
-            if (ai.speed < 85 && Math.abs(ai.angVel) < 0.6) {
-              ai.spinTimer = 0;
-            }
-            continue;
-          }
-
-          if (ai.recoverTimer > 0) ai.recoverTimer -= dt;
-
-          if (racePhase === 'racing') {
-            let laneNudge = 0;
-            if (ai.beingPushedTimer <= 0) {
-              for (const other of cars) {
-                if (other === ai) continue;
-                const dx = other.x - ai.x, dy = other.y - ai.y;
-                if (dx * dx + dy * dy > 160 * 160) continue;
-                const dist = Math.hypot(dx, dy) || 1;
-                const fwd = (dx * Math.sin(ai.heading) + dy * (-Math.cos(ai.heading))) / dist;
-                if (fwd > 0.78) {
-                  laneNudge = ai.aiLaneOffset > 0 ? -84 : 84;
-                  break;
-                }
-              }
-            }
-            const room = Math.max(8, spline[ai.splineIdx].hw - 34);
-            let desiredLane = Math.max(-room, Math.min(room, ai.baseLane + laneNudge));
-            desiredLane = coolLane(ai, desiredLane, room);
-            const gapAhead = (player.splineIdx - ai.splineIdx + spline.length) % spline.length;
-            if (gapAhead < 60 && player.speed < ai.speed - 6 * PX_M && Math.abs(desiredLane - player.lat) < 66) {
-              const up = player.lat + 68, down = player.lat - 68;
-              desiredLane = up > room ? down : down < -room ? up : (ai.aiLaneOffset >= player.lat ? up : down);
-            }
-            ai.aiLaneOffset += (desiredLane - ai.aiLaneOffset) * Math.min(1, dt * 1.8);
-          }
-
-          const targetIdx = (ai.splineIdx + 2 + Math.round(ai.speed * 0.26 / (3 * PX_M))) % spline.length;
-          const tf = spline[targetIdx];
-          const goalX = tf.x + tf.nx * ai.aiLaneOffset;
-          const goalY = tf.y + tf.ny * ai.aiLaneOffset;
-
-          const desired = Math.atan2(goalX - ai.x, -(goalY - ai.y));
-          const diff = angleDiff(desired, ai.heading);
-          const maxTurn = ai.recoverTimer > 0 ? 3.4 : 2.6;
-          ai.heading += Math.max(-maxTurn * dt, Math.min(maxTurn * dt, diff * 4.4 * dt));
-
-          const aiTargetSpeed = racePhase === 'rolling_pace'
-            ? PACE_SPEED
-            : Math.min((BASE_TOP_SPEED - 30) * ai.aiSkill * getAeroSpeedMultiplier(ai), spline[(ai.splineIdx + 2) % spline.length].vMax * (0.97 + (ai.aiSkill - 1) * 2)) * heatPace(ai);
-          const accelRate = ai.recoverTimer > 0 ? 1.1 : 2.1;
-          ai.speed = approachSpeed(ai.speed, aiTargetSpeed, accelRate + 0.3, dt, pullAccel(ai.speed), 26);
-          ai.vx = Math.sin(ai.heading) * ai.speed;
-          ai.vy = -Math.cos(ai.heading) * ai.speed;
-          ai.x += ai.vx * dt;
-          ai.y += ai.vy * dt;
-        }
+        else for (const ai of cars) if (!ai.isPlayer) ovalDriver(ai, dt);
 
         resolveCarCollisions(track);
 
-        // Update Laps & Progress
-        for (const c of cars) {
-          const prev = c.splineIdx;
-          c.splineIdx = nearestSplineIndex(c.x, c.y, c.splineIdx);
-          if (c.splineIdx > spline.length * 0.42 && c.splineIdx < spline.length * 0.58) c.halfway = true;
-          if (racePhase === 'racing' && prev > spline.length * 0.8 && c.splineIdx < spline.length * 0.2 && (c.lap === 0 || c.halfway || c.lap === 1 && !c.crossed)) {
-            const first = c.lap === 1 && !c.crossed && !c.halfway; c.crossed = true; c.halfway = false;
-            if (first) continue;   // taking the green is not a completed lap
-            c.lap++;
-            if (c.isPlayer && c.lap > raceLaps) {
-              const sortedEnd = [...cars].sort((a, b) => b.totalProgress - a.totalProgress);
-              const finalPos = sortedEnd.indexOf(player) + 1;
-              raceActive = false;
-              sfx.update(false, 0, 0, 0, 'track', 'racing');
-              startGantry.style.display = 'none';
-              raceHudRoot.style.display = 'none';
-              statusBanner.textContent = `CHECKERED FLAG • FINISHED P${finalPos}/${cars.length} AT ${track.name.toUpperCase()}${trackLayout === 'road' ? ' ROAD COURSE' : ''}`;
-              statusBanner.style.display = 'block';
-              showRaceSetup();
-              menuOverlay.style.display = 'flex';
-            }
-          }
-          const adjustedIdx = (c.lap === 1 && !c.halfway && c.splineIdx > spline.length * 0.65)
-            ? c.splineIdx - spline.length
-            : c.splineIdx;
-          c.totalProgress = (c.lap - 1) * spline.length + adjustedIdx;
-        }
+        countLaps(track);
 
         sfx.update(raceActive, roadRacing() ? roadGear(player.speed / PX_M * 2.237).rpm / 6400 : Math.min(1.18, player.speed / BASE_TOP_SPEED), roadRacing() ? (player.squeal || 0) * 0.6 : overGrip, packProximity, pitState, racePhase);
 
@@ -321,8 +331,14 @@
 
         // Broadcast Telemetry Updates
         const sorted = [...cars].sort((a, b) => b.totalProgress - a.totalProgress);
-        hudPos.textContent = `P${sorted.indexOf(player) + 1}/${cars.length}`;
-        hudLap.textContent = `${Math.min(player.lap, raceLaps)}/${raceLaps}`;
+        if (timeTrialMode) {
+          hudPos.textContent = 'TT SOLO';
+          hudLap.textContent = `LAP ${player.lap}`;
+          TimeTrial.updateHud(dt);
+        } else {
+          hudPos.textContent = `P${sorted.indexOf(player) + 1}/${cars.length}`;
+          hudLap.textContent = `${Math.min(player.lap, raceLaps)}/${raceLaps}`;
+        }
         hudMph.textContent = `${Math.round((player.speed / BASE_TOP_SPEED) * track.topSpeedMph * getActiveSeries().topSpeedMult)}`;
         const tPct = Math.round(player.tires);
         const fPct = Math.round(player.fuel);
@@ -360,6 +376,7 @@
     // Boot
     buildStylizedPatterns();
     makeWorldSprites();
+    MenuUI.init();
     renderPreviewCar();
     syncSeriesUI();
     syncTodUI();

@@ -9,7 +9,7 @@
  * Per car: u (forward speed), vLat (sideways, + = right), yaw (turn rate, + = right), wearF / wearR (tire left, 0-100),
  *          pedal (+1 full throttle .. -1 full brake), slipF / slipR (slip angles), lat (metres right of the centreline).
  */
-    const roadRacing = () => !!getActiveSeries().road && trackLayout === 'road';
+    const roadRacing = () => !!getActiveSeries().road;
 
     const ROAD = {
       // ---- car (series can override any of these in its `road` block) ----
@@ -73,7 +73,7 @@
     /** Corner speed from bend and banking, then work back from each corner for braking and forward for power */
     function speedProfile(K, D, gripK = 0.94, brakeK = 0.84) {
       const C = roadCar(), N = K.length, v = new Float64Array(N), mu = C.mu * gripK;
-      for (let i = 0; i < N; i++) { const t = Math.tan(spline[i].bankDeg * Math.PI / 180), help = K[i] < 0 ? t : -t; v[i] = Math.min(75, Math.sqrt(GR * Math.max(0.3, (mu + help) / Math.max(0.35, 1 - mu * help * 0.55)) / Math.max(1e-6, Math.abs(K[i])))); }
+      for (let i = 0; i < N; i++) { const t = Math.tan(spline[i].bankDeg * Math.PI / 180), help = K[i] < 0 ? t : -t; v[i] = Math.min(C.vCap || 86, Math.sqrt(GR * Math.max(0.3, (mu + help) / Math.max(0.35, 1 - mu * help * 0.55)) / Math.max(1e-6, Math.abs(K[i])))); }
       const spare = (i) => { const q = v[i] * v[i] * Math.abs(K[i]) / (GR * mu * (1 + Math.tan(spline[i].bankDeg * Math.PI / 180))); return Math.sqrt(Math.max(0.05, 1 - Math.min(1, q) ** 2)); };
       for (let pass = 0; pass < 2; pass++) for (let i = N - 1; i >= 0; i--) { const n = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[n] * v[n] + 2 * D[i] * (GR * mu * brakeK * spare(n) + C.drag * v[n] * v[n] / C.mass))); }
       for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) { const n = (i + 1) % N, F = Math.min(C.power / Math.max(8, v[i]), C.mass * GR * 0.62) * spare(i) - C.drag * v[i] * v[i] - C.roll; v[n] = Math.min(v[n], Math.sqrt(Math.max(25, v[i] * v[i] + 2 * D[i] * F / C.mass))); }
@@ -115,7 +115,7 @@
         // weight moves forward under braking and back under power, and banking presses the car down
         const alongN = s * node.nx - k * node.ny, rightN = k * node.nx + s * node.ny, press = cosB + Math.abs(u * r) * sinB / GR * (r * -rightN > 0 ? 1 : -1);
         const shift = C.mass * c.axf * C.cg / L, Nf = Math.max(300, W * C.b / L * press - shift), Nr = Math.max(300, W * C.a / L * press + shift), ls = (N, N0) => 1 - 0.07 * (N / N0 - 1);
-        const Gf = Nf * (gF ? C.muGrass : C.mu * C.muFront * ls(Nf, W * C.b / L)) * wornGrip(c.wearF) * (1 - 0.16 * hurt) * (c.flat === 'RF' ? 0.6 : 1), Gr = Nr * (gR ? C.muGrass : C.mu * ls(Nr, W * C.a / L)) * wornGrip(c.wearR) * (1 - 0.10 * hurt) * (c.flat === 'RR' ? 0.6 : 1);
+        const Gf = Nf * (gF ? C.muGrass : C.mu * C.muFront * ls(Nf, W * C.b / L)) * wornGrip(c.wearF) * (1 - 0.16 * hurt) * (c.flat && c.flat[1] === 'F' ? 0.6 : 1), Gr = Nr * (gR ? C.muGrass : C.mu * ls(Nr, W * C.a / L)) * wornGrip(c.wearR) * (1 - 0.10 * hurt) * (c.flat && c.flat[1] === 'R' ? 0.6 : 1);
         const dirF = Math.atan2(v + C.a * r, uu), dirR = Math.atan2(v - C.b * r, uu);
         // steering: the wheels are turned from the way the car is really travelling, so letting go points them into a slide
         // the hands also expect a certain turn rate; if the car swings round faster than that, they take some lock off again
@@ -219,7 +219,7 @@
 
     function roadField(dt) {
       for (const c of cars) { readyCar(c); const n = spline[c.splineIdx], was = c.lat; c.lat = ((c.x - n.x) * n.nx + (c.y - n.y) * n.ny) / PX_M; if (was !== undefined && dt > 0) c.latV = (c.latV || 0) * 0.8 + clamp((c.lat - was) / dt, -8, 8) * 0.2; }
-      for (const c of cars) if (!c.isPlayer) { if (racePhase === 'standing_hold') { c.speed = c.u = 0; c.vx = c.vy = 0; continue; } driveAI(c, dt); }
+      for (const c of cars) if ((!c.isPlayer || chiefOn) && !c.pit) { if (racePhase === 'standing_hold') { c.speed = c.u = 0; c.vx = c.vy = 0; continue; } driveAI(c, dt); }
     }
     function driveAI(c, dt) {
       const C = roadCar(), N = spline.length, i = c.splineIdx, R = ROADLINE; if (c.skill === undefined) { c.skill = clamp(0.958 + ((c.aiSkill || 1) - 1) * 2.6, 0.93, 0.985); c.dev = c.lat - R.e[i]; c.nerve = 0.85 + Math.random() * 0.3; c.passT = 0; c.errT = 8 + Math.random() * 40; c.err = 0; }
@@ -228,7 +228,7 @@
       // a hairpin ahead: the field folds up into a line there, so watch every lane, look further and leave more space
       let slowest = 99, slowAt = 0, crowd = 0; for (let k = 2; k < 58; k += 3) { const q = R.v[(i + k) % N]; if (q < slowest) { slowest = q; slowAt = k; } } const tight = !pace && slowest < 13, wide = tight ? 3.1 : PASS.wide + 0.25, look = tight ? 125 : PASS.look;
       for (const o of cars) {
-        if (o === c || o.isPlayer && pitState !== 'track') continue; const dx = o.x - c.x, dy = o.y - c.y; if (dx * dx + dy * dy > ((look + 15) * PX_M) ** 2) continue;
+        if (o === c || o.isPlayer && pitState !== 'track' || o.pit) continue; const dx = o.x - c.x, dy = o.y - c.y; if (dx * dx + dy * dy > ((look + 15) * PX_M) ** 2) continue;
         const ds = gapAhead(c, o); if (ds < -11 || ds > look) continue;
         const you = o.isPlayer, oe = o.lat + clamp((o.latV || 0) * (you ? 0.45 : 0.25), -1.6, 1.6), de = oe - c.lat, nose = ds - PASS.len, gain = c.u - o.u;
         // beside me, or about to be: that strip of road is taken
@@ -265,7 +265,7 @@
       // speed
       let v = pace ? PACE_SPEED / PX_M : Math.min(paceAt((i + 1 + Math.round(c.u * 0.06 / NODE)) % N, c.lat) * c.skill, paceAt((i + 1) % N, c.lat)) * Math.sqrt(wornGrip(c.tires)) * (1 - 0.16 * c.damage / 100) * (c.err ? 1.008 : 1);
       if (crowd) v = Math.min(v, Math.sqrt(slowest * slowest * 1.2 + 2 * 8 * Math.max(0, slowAt * NODE - 4 - Math.min(48, crowd * 3.6))));   // in traffic, brake early and gently, for the end of the queue and not for the corner
-      if (c.grass) v = Math.min(v, 20); if (Math.abs(eta) > 0.6) v = Math.min(v, 11); v = Math.min(v, Math.max(0, cap));
+      if (c.grass) v = Math.min(v, 20); if (Math.abs(eta) > 0.6) v = Math.min(v, 11); v = Math.min(v, Math.max(0, cap), chiefCap(c));
       let want = clamp((v - c.u) * (v > c.u ? 1.6 : 0.8), -1, 1); if (pace) want = clamp((v - c.u) * 0.4, -0.5, 0.5); const wild = Math.max(0, Math.abs(c.slipR) - 0.16); if (want > 0) want *= 1 - Math.min(0.9, wild * 6); else want *= brakeEase(c);
       c.pedal += clamp(want - c.pedal, -dt * 8, dt * 6);
       const ox = c.x, oy = c.y; stepCar(c, bite, c.pedal, dt, C.help.high); roadMarks(c, ox, oy, dt);
@@ -299,7 +299,7 @@
       const corners = (c) => { const s = Math.sin(c.heading), k = Math.cos(c.heading); return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([f, r]) => [c.x + s * HL * f + k * HW * r, c.y - k * HL * f + s * HW * r]); };
       const inside = (c, p) => { const s = Math.sin(c.heading), k = Math.cos(c.heading), dx = p[0] - c.x, dy = p[1] - c.y; return Math.abs(dx * s - dy * k) <= HL + 1 && Math.abs(dx * k + dy * s) <= HW + 1; };
       for (let it = 0; it < 3; it++) for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
-        const a = cars[i], b = cars[j], dx = b.x - a.x, dy = b.y - a.y; if (dx * dx + dy * dy > reach || (a.isPlayer || b.isPlayer) && pitState !== 'track') continue;
+        const a = cars[i], b = cars[j], dx = b.x - a.x, dy = b.y - a.y; if (dx * dx + dy * dy > reach || (a.isPlayer || b.isPlayer) && pitState !== 'track' || a.pit || b.pit) continue;
         const hit = testOBB(a, b); if (!hit) continue; const p = hit.overlap * 0.505; a.x -= hit.nx * p; a.y -= hit.ny * p; b.x += hit.nx * p; b.y += hit.ny * p;
         if (it || racePhase === 'standing_hold') continue; readyCar(a); readyCar(b);
         const at = [...corners(a).filter((q) => inside(b, q)), ...corners(b).filter((q) => inside(a, q))], m = at.length ? [at.reduce((s, q) => s + q[0], 0) / at.length, at.reduce((s, q) => s + q[1], 0) / at.length] : [(a.x + b.x) / 2, (a.y + b.y) / 2];
@@ -344,5 +344,5 @@
     /** Gear and engine speed for the sequential box (mph in) */
     function roadGear(mph) {
       const cuts = getActiveSeries().gears, red = getActiveSeries().redline; let g = 1; while (mph > cuts[g]) g++;
-      const top = g === cuts.length - 1 ? 136 : cuts[g]; return { gear: g, rpm: clamp(red * mph / top, 1100, red) };
+      const top = g === cuts.length - 1 ? (getActiveSeries().topGearMph || 136) : cuts[g]; return { gear: g, rpm: clamp(red * mph / top, 1100, red) };
     }

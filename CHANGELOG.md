@@ -1,5 +1,66 @@
 # Changelog — Panda-Racing
 
+## [0.7.0] - 2026-12-25
+### Merged
+- One game from the two separate versions: **0.6.3** (Gen 4 and Classic 70s cars, Porsche Cup, GT4, Touring Car, All-Series Time Trial, new menus) and the **pit chief 0.6.0**. Both had been built on 0.5.2.
+- The Pit Chief job works with all eight series, the new ones included. Time Trial is always driven by you.
+### Fixed
+- Picking a road series after a Time Trial on an oval layout no longer starts the race on the oval.
+### Unchanged
+- Driving the car yourself: same speeds, grip, damage and drivers as 0.6.3.
+
+## [0.6.3] - 2026-12-25
+### Added
+- **Late 90s cars (`engine/Gen4Cars.js`):** Monte Carlo, Taurus, Grand Prix and Thunderbird in every view. Own nose, lights, cabin shape and tail for each, front air dam, low flat spoiler, roof flaps, steel wheels, aluminium dash with round gauges and a telltale, 16 paint schemes of the period.
+- **Classic 70s cars (`engine/Classic70sCars.js`):** Chevelle Laguna S-3, Gran Torino, Montego and Charger. Each has its own 3D body, grille and tail; chrome bumpers, louvred quarter windows on the Laguna, sail panels on the Charger, small spoiler, no windshield banner. Interior in the car's colour, drilled three-spoke wheel, white-faced rev counter, drum speed counter. 16 paint schemes.
+- **`engine/StockCarKit.js`:** shared parts, and seven new paint patterns (swoosh, splash, checks, twotone, racer, spear, plain).
+- `tests/test-older-cars.cjs`.
+### Changed
+- Late 90s grid: No. 90 and No. 98 drive the Thunderbird, which was still allowed on superspeedways after 1997.
+- A driver in a grid may carry a fixed `livery`.
+### Unchanged
+- Speeds, grip, damage and pit times of every series. Modern, Gen 5, MX-5 and GT4 were replayed against 0.6.2 with the same inputs: identical.
+
+## [0.6.2] - 2026-12-24
+### Added
+- **Full 2025/2026 GT4 Grid (10 Homologated Cars) with the new Porsche 911 GT4 R (`engine/SeriesConfig.js`):**
+  - Aston Martin Vantage AMR GT4 Evo, Audi R8 LMS GT4, BMW M4 GT4 (G82) EVO, Ford Mustang GT4 (S650), McLaren Artura GT4, Mercedes-AMG GT4, **Porsche 911 GT4 R (992.2)** (replacing the 718 Cayman), Toyota GR Supra GT4 EVO2, Alpine A110 GT4+, and Nissan Z NISMO GT4.
+  - Per-car chassis physics (`carPhysics`) modeling front-engine, mid-engine, and the 911 GT4 R's 40/60 rear-engine balance.
+  - `carPrefix: 'gt4_'` art hook ready for Claude's bespoke GT4 shells (with safe 2D/3D fallbacks).
+- **Dynamic Multi-Car Grid (`engine/MenuUI.js`):** Both Race Setup and All-Series Time Trial now render any number of cars per series automatically (4-col for 4 cars, 5×2 for 10 GT4 cars, responsive 2-col on mobile).
+
+## [0.6.1] - 2026-12-24
+### Added
+- **Unlocked Final Two NASCAR / Oval Eras (`engine/SeriesConfig.js`):**
+  - **Late 90s (Gen 4 — `gen4`):** 820 HP unrestricted V8, ~216 mph oval speed, low-drag aero, 5-lug pit stops (`6.6s` / `4.1s`), durable tube chassis, 39-car `GRID_1998`, and `carPrefix: 'gen4_'` hook ready for Claude's bespoke Gen 4 car art.
+  - **Classic 70s (Gen 2 — `classic70s`):** Heavy steel muscle cars & bias-ply tires (`mechGripMult: 0.88`, `weightTurnMult: 0.82`, `brakeG: 19`), ~198 mph, slower 70s pit stops (`7.8s` / `4.9s`), tank durability (`damageScale: 0.50`), 39-car `GRID_1975`, and `carPrefix: 'c70_'` hook ready for Claude's bespoke 70s car art.
+- Both new eras automatically appear in the **Oval Series** menu and **All-Series Time Trial** (upgraded to a 2×4 grid for all 8 active series).
+
+## [0.6.0, menu and time trial version] - 2026-12-24
+### Added
+- **Modular Data-Driven Menu System (`engine/MenuUI.js` + `DISCIPLINES` & `TRACK_CATALOG` in `engine/SeriesConfig.js`):** Disciplines, Series cards, Tracks, Layouts, and Car/Paint buttons now render dynamically from data—adding future series or tracks requires zero HTML boilerplate.
+- **Three New Road Series (`engine/SeriesConfig.js`):**
+  - **Porsche Cup (`porsche_cup`):** 510 HP 4.0L Flat-6, rear-engine 40/60 weight bias, high grip (`mu: 1.72`), 8,750 RPM redline, center-lock wheels, ~178 mph top speed.
+  - **GT4 (`gt4`):** 450 HP balanced 4-manufacturer GT4 grid (Camaro GT4.R, Mustang GT4, GR Supra GT4 EVO, 718 Cayman GT4 RS), ~168 mph top speed.
+  - **Touring Car (`touring`):** 340 HP 2.0L Turbo TCR grid (Civic Type R TCR, Elantra N TCR, RS3 LMS TCR, Cupra Leon VZ TCR), front-heavy 60/40 balance, tough door-to-door durability, ~155 mph top speed.
+- **Separate All-Series Time Trial Mode (`engine/TimeTrial.js`):** Dedicated home-screen section completely separate from Racing Series select — drive any Oval or Road car solo on any track & layout (Oval or Road Course) with live lap timer, last/best/delta HUD, unlimited laps, and `localStorage` Personal Bests.
+### Unchanged
+- 100% of Claude's `v0.5.2` code preserved untouched (`Gen5Cars.js`, `MX5Cup.js`, `Cockpit3D.js`, `Shading.js`, `RoadRacing.js` handling, and all Playwright tests).
+
+## [0.6.0, pit chief version] - 2026-12-24
+### Added
+- **Pit Chief job.** Race setup → *Your Job* → Pit Chief. A computer driver races your car, and you run the race from a booth above the frontstretch, on every track, layout and series.
+- **The booth:** a window on the live race, five camera screens (every turn, start/finish, pit road, our stall, our car, the leader, roof camera), the running order (place, gap, last lap, stops, lap of the last stop), a screen with the car's real numbers and a track map. Click a screen to lean in, drag to look around.
+- **What only the chief sees:** wear of each tire, fuel to a tenth of a percent and in laps, damage, water, the lap you must stop by, and where the car would come back out.
+- **Calls:** box this lap or stay out. The driver answers on the radio, tells you what they feel, and comes in alone only for a flat or an empty tank.
+- **Crew orders:** any mix of the four tires, full / half / no fuel, repairs or not. The stop takes as long as the work does, and the crew only does what was ordered.
+- In pit chief races the other cars also use fuel and tires, pick up damage and make their own stops.
+- `tests/test-pit-chief.cjs`.
+### Changed
+- `GameLoop.js`: the oval drivers and the lap counter are now functions (`ovalDriver`, `countLaps`), used by both jobs. `Cockpit3D.js`: `placeCars3D` is split out of `renderCockpit` for the same reason.
+### Unchanged
+- Driving the car yourself: same physics, same drivers, same pit stops as 0.5.2.
+
 ## [0.5.2] - 2026-12-24
 ### Fixed
 - **Road racing: the car slid in every turn.** A key held all the way asked for more grip than the front tires have, and automatic braking went into corners right at the limit with the rear already light. Now a held key stops just short of the limit at a sensible speed, automatic pedals leave grip in reserve and ease off the brake as the rear gets light.

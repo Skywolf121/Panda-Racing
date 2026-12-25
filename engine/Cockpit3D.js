@@ -352,14 +352,14 @@
     const ART_X = 21.3, ART_Z = 96 / 4.92;                       // car art units per metre, across and along
     // One entry per body style: half length, art pixels per unit, roof height, texture height. Gen 5 has its own in Gen5Cars.js
     const CAR_SPEC = { halfL: 2.46, artPx: 10.42, roof: 1.285, texH: 1280, loft: LOFT };
-    const carSpec = () => (getActiveSeries().id === 'gen5' ? GEN5_SPEC : getActiveSeries().id === 'mx5' ? MX5_SPEC : CAR_SPEC);
+    const carSpec = () => getActiveSeries().body3d || (getActiveSeries().id === 'gen5' ? GEN5_SPEC : getActiveSeries().id === 'mx5' ? MX5_SPEC : CAR_SPEC);
     /** Where each part of the car finds its paint in the wrap texture */
     const wrapMap = (K) => ({ x: (z) => (512 + z / K.halfL * 500) / 1024, top: (x) => 1 - (220 - x * ART_X * K.artPx) / K.texH, side: (y, right) => 1 - ((right ? 968 : 704) - (y - 0.08) / 0.92 * 256) / K.texH, tail: (x, y) => [(256 + x * 256) / 1024, 1 - (1272 - (y - 0.15) / 0.8 * 240) / K.texH],
-      primary: [0.90, 1 - 1150 / K.texH], secondary: [0.57, 1 - 1235 / K.texH], black: [0.66, 1 - 1235 / K.texH] });
+      primary: [0.90, 1 - 1150 / K.texH], secondary: [0.57, 1 - 1235 / K.texH], black: [0.66, 1 - 1235 / K.texH], chrome: (t) => [0.77, 1 - (1205 + t * 68) / K.texH] });
     /** One closed shell per model, shaped from the same CAR_ART outlines as the overhead artwork, so the wrap lines up */
     function carBodyGeo(make) {
       if (carSpec().body) return carSpec().body(make);
-      const art = CAR_ART[carModel(make)], K = carSpec(), LOFT = K.loft, AT = wrapMap(K), SWATCH = AT, pos = [], uv = [], idx = [], add = (p, t) => { pos.push(...p); uv.push(...t); return pos.length / 3 - 1; }, tp = (p) => [AT.x(p[2]), AT.top(p[0])];
+      const art = CAR_ART[carModel(make)], K = carSpec(), LOFT = K.lofts ? K.lofts[make] : K.loft, ROOF = art.roofH || K.roof, AT = wrapMap(K), SWATCH = AT, pos = [], uv = [], idx = [], add = (p, t) => { pos.push(...p); uv.push(...t); return pos.length / 3 - 1; }, tp = (p) => [AT.x(p[2]), AT.top(p[0])];
       const quad = (a, b, c, d, f) => { const [i, j, k, l] = [a, b, c, d].map((p, n) => add(p, f(p, n))); idx.push(i, j, k, i, k, l); };
       // body sections, waist taken from the art outline
       const probe = document.createElement('canvas').getContext('2d'), outline = new Path2D(art.body);
@@ -378,10 +378,11 @@
       const low = [[0, S[1] - 0.5], [S[6] * 0.5, S[1] + 0.2], [S[6] + 0.4, S[7] - 0.4], [18, 0], [18, 14], [B[8] + 0.7, B[9] + 0.3], [B[8] * 0.5, B[15] + 0.1], [0, B[15] + 0.4]];
       const up = [[0, R[1]], [R[6] * 0.5, R[1] + 0.4], [R[6], R[7]], [R[6] + 0.1, R[7] + (R[9] - R[7]) / 3], [R[8] + 0.1, R[7] + (R[9] - R[7]) * 2 / 3], [R[8], R[9]], [R[8] * 0.5, R[15] - 0.3], [0, R[15]]];
       const full = (h) => [...h, ...h.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
-      const lo = full(low).map(([x, y]) => { const X = x / ART_X, z = y / ART_Z; return [X, deck(X, z) - 0.03, z]; }), hi = full(up).map(([x, y]) => { const X = x / ART_X; return [X, K.roof - X * X * 0.11 - (y < R[7] + 0.1 ? 0.012 : 0), y / ART_Z]; });
+      const lo = full(low).map(([x, y]) => { const X = x / ART_X, z = y / ART_Z; return [X, deck(X, z) - 0.03, z]; }), hi = full(up).map(([x, y]) => { const X = x / ART_X; return [X, ROOF - X * X * 0.11 - (y < R[7] + 0.1 ? 0.012 : 0), y / ART_Z]; });
       const l = lo.map((p) => add(p, tp(p))), h = hi.map((p) => add(p, tp(p))), n = l.length; for (let k = 0; k < n; k++) { const j = (k + 1) % n; idx.push(l[k], h[k], h[j], l[k], h[j], l[j]); }
-      const cz = (hi[0][2] + hi[7][2]) / 2, c = add([0, K.roof + 0.015, cz], tp([0, 0, cz])), rf = hi.map((p) => add(p, tp(p))); for (let k = 0; k < n; k++) idx.push(c, rf[(k + 1) % n], rf[k]);
+      const cz = (hi[0][2] + hi[7][2]) / 2, c = add([0, ROOF + 0.015, cz], tp([0, 0, cz])), rf = hi.map((p) => add(p, tp(p))); for (let k = 0; k < n; k++) idx.push(c, rf[(k + 1) % n], rf[k]);
       let finAt = 0; const done = () => { const g = new THREE.BufferGeometry(); g.userData.finAt = finAt; const F = THREE.Float32BufferAttribute; g.setAttribute('position', new F(pos, 3)); g.setAttribute('uv', new F(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+      if (K.aero) { const S = K.spoiler; K.aero({ quad, sw: (k) => () => SWATCH[k], chrome: AT.chrome, nameUV: (p) => [(768 + p[0] / S.w * 240) / 1024, 1 - (1104 - (p[1] - S.y0) / (S.y1 - S.y0) * 60) / K.texH], make, art }); return done(); }   // Gen4Cars.js, Classic70sCars.js
       if (K.spoiler) { const S = K.spoiler; gen5Aero(quad, (k) => () => SWATCH[k], (p) => [(768 + p[0] / S.w * 240) / 1024, 1 - (1104 - (p[1] - 0.96) / (S.y1 - 0.96) * 60) / K.texH], () => { finAt = idx.length; }); return done(); }
       // wing: a solid blade standing on the deck, model name on the front and the back
       const ww = art.wing.w / ART_X, z0 = 2.08, z1 = 2.24, th = 0.035, y1 = 1.055, y0 = 0.87, name = (flip) => (p) => [(768 + (flip ? -1 : 1) * p[0] / ww * 240) / 1024, 1 - (1104 - (p[1] - 0.93) / 0.125 * 60) / K.texH], sw = (k) => () => SWATCH[k];
@@ -407,7 +408,7 @@
     }
     function carSkin(car) {
       const lv = car.livery, k = car.isPlayer ? 1 : 0.65;
-      const t = carSpec().open ? mx5SkinTexture(car) : getActiveSeries().id === 'gen5' ? gen5SkinTexture(car, CAR_ART[carModel(car.make)]) : canvasTex(1024 * k, 1280 * k, (g) => {
+      const t = carSpec().skin ? carSpec().skin(car, CAR_ART[carModel(car.make)]) : carSpec().open ? mx5SkinTexture(car) : getActiveSeries().id === 'gen5' ? gen5SkinTexture(car, CAR_ART[carModel(car.make)]) : canvasTex(1024 * k, 1280 * k, (g) => {
         g.scale(k, k); g.fillStyle = lv.primary; g.fillRect(0, 0, 1024, 1280);
         g.save(); g.beginPath(); g.rect(0, 0, 1024, 440); g.clip(); g.translate(512, 220); g.rotate(-Math.PI / 2); drawCarArt(g, car.make, lv, car.number, 10.42, true); g.restore();
         g.fillStyle = lv.primary; g.fillRect(0, 440, 1024, 840);
@@ -432,7 +433,7 @@
         if (car.make === 'ford') for (let i = 0; i < 3; i++) sticker(24 + i * 32, 1072, 22, 38); else if (car.make === 'toyota') { sticker(20, 1074, 104, 20); sticker(20, 1074, 22, 44); } else if (car.make === 'dodge') { sticker(18, 1070, 110, 38); g.fillStyle = '#0b0e13'; for (const x of [32, 398]) g.fillRect(x, 1082, 82, 14); } else { sticker(24, 1072, 46, 36); sticker(80, 1072, 46, 36); }
         // wing and plain colours
         g.fillStyle = CARBON; g.fillRect(516, 1036, 508, 74); g.fillStyle = lv.primary; g.fillRect(516, 1110, 508, 90); g.fillStyle = lv.secondary; g.fillRect(520, 1204, 100, 70); g.fillStyle = CARBON; g.fillRect(630, 1204, 100, 70);
-        g.save(); g.translate(768, 1075); g.font = 'italic 900 50px system-ui'; g.fillStyle = '#ffffff'; g.fillText(CAR_ART[car.make].name, 0, 0); g.restore();
+        g.save(); g.translate(768, 1075); g.font = 'italic 900 50px system-ui'; g.fillStyle = '#ffffff'; g.fillText(CAR_ART[carModel(car.make)].name, 0, 0); g.restore();
       }, false);
       return new THREE.MeshPhongMaterial({ map: t, shininess: 70, specular: '#3a3f47', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.12, side: car.isPlayer ? THREE.FrontSide : THREE.DoubleSide });   // you look out through your own body
     }
@@ -504,7 +505,7 @@
     const EYE_STOCK = { ...EYE };
     function fitCarType(K) {
       const T = THREE, e = K.eye || EYE_STOCK, open = !!K.open; Object.assign(EYE, e); C3.kit.position.set(e.x - EYE_STOCK.x, e.y - EYE_STOCK.y, e.z - EYE_STOCK.z); C3.shell.visible = !open; { const k = open ? 0.55 : 1, o = EYE_STOCK, m = [-0.13, 1.186, -0.17]; C3.mir.scale.setScalar(k); C3.mir.position.set(o.x + (m[0] - o.x) * k, o.y + (m[1] - o.y) * k, o.z + (m[2] - o.z) * k); }   // the open car's glass is closer: same mirror in your view, hung in front of it
-      C3.openShell.visible = C3.mxWheel.visible = C3.mxMirror.visible = open; C3.stockWheel.visible = C3.stockScreen.visible = !open; for (const m of C3.stockMirror) m.visible = !open;
+      C3.openShell.visible = C3.mxWheel.visible = C3.mxMirror.visible = open; C3.stockWheel.visible = !open && !K.wheel; C3.stockScreen.visible = !open; for (const m of C3.stockMirror) m.visible = !open;
       if (open) { C3.tilt.position.set(EYE_STOCK.x, MX5_WHEEL.y - C3.kit.position.y, MX5_WHEEL.z - C3.kit.position.z); C3.tilt.rotation.x = MX5_WHEEL.tilt; } else { C3.tilt.position.set(EYE_STOCK.x, 0.726, -0.12); C3.tilt.rotation.x = -0.30; }
       for (const h of C3.hands) { const q = open ? MX5_WHEEL.hands : 0.62, a = h.s < 0 ? Math.PI - q : q; h.g.position.set(Math.cos(a) * 0.168, Math.sin(a) * 0.168, 0.004); h.g.rotation.z = a; }   // hands at nine and three in the MX-5
       if (open) { C3.cracks.scale.set(0.89, 0.758, 0.816); C3.cracks.position.set(0, 0.222, 0.040); } else { C3.cracks.scale.set(1, 1, 1); C3.cracks.position.set(0, 0, 0); }
@@ -514,9 +515,14 @@
         shadeMat(cage.material); cage.castShadow = cage.receiveShadow = true; pane.renderOrder = 3; C3.openCars = [cage, pane]; for (const m of C3.openCars) { m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); C3.scene.add(m); }
       }
       if (C3.openCars) for (const m of C3.openCars) m.visible = open;
+      // a series may bring its own steering wheel and interior panels; built once, shown only for that series
+      C3.extras = C3.extras || new Map(); if ((K.wheel || K.cabin) && !C3.extras.has(K)) { const mat = (o) => new T.MeshLambertMaterial(o), L = []; if (K.wheel) { const w = K.wheel(mat); C3.wheel.add(w); L.push(w); } if (K.cabin) { const c = K.cabin(mat); C3.shell.add(c); L.push(c); } C3.extras.set(K, L); }
+      for (const [k, L] of C3.extras) for (const o of L) o.visible = k === K;
     }
     function drawDash(mph) {
       const g = C3.dash, W = 800, H = 180; g.fillStyle = '#05070a'; g.fillRect(0, 0, W, H);
+      const box = carSpec().gearbox;   // older stock cars bring their own dash and 4-speed
+      if (box) { let n = 1; while (mph > box.cuts[n]) n++; const a = box.cuts[n - 1], b = Math.min(box.cuts[n], box.top), rev = player.speed < 5 ? 1100 : Math.min(box.max, box.from + (mph - a) / (b - a) * (box.to - box.from) - (n === 1 ? (box.from - 1800) * (1 - mph / b) : 0)); carSpec().dash(g, W, H, mph, rev, n); C3.dashTex.needsUpdate = true; C3.rpm = rev; return; }
       const old = getActiveSeries().id === 'gen5';   // Gen 5 has a 4-speed
       const cuts = old ? [0, 62, 104, 148, 400] : [0, 42, 78, 112, 146, 400]; let gear = 1; while (mph > cuts[gear]) gear++;
       const lo = cuts[gear - 1], hi = Math.min(cuts[gear], old ? 216 : 208), rpm = player.speed < 5 ? 1200 : Math.min(9400, 5600 + (mph - lo) / (hi - lo) * 3400 + (gear === 1 ? -2600 * (1 - mph / hi) : 0));
@@ -532,6 +538,11 @@
       bar(636, player.tires, '#22c55e', 'TIRE'); bar(692, player.fuel, '#38bdf8', 'FUEL');
       const wt = Math.max(3, Math.min(100, (player.water - 160) / 1.25)), hot = player.water >= WATER.warn; g.fillStyle = '#1b222c'; g.fillRect(748, 50, 34, 88); g.fillStyle = waterColor(); g.fillRect(748, 138 - 0.88 * wt, 34, 0.88 * wt); T(Math.round(player.water) + '°', 765, 162, 18, hot ? '#ff5a4d' : '#8b98aa', 'center');
       C3.dashTex.needsUpdate = true; C3.rpm = rpm;
+    }
+
+    /** One pit crew member, hidden until needed */
+    function crewFigure(S) {
+      const T = THREE; const g = new T.Group(), L = (o) => new T.MeshLambertMaterial(o), suit = L({ color: '#f97316' }), b = new T.Mesh(new T.CapsuleGeometry(0.21, 0.55, 4, 10), suit), l = new T.Mesh(new T.CylinderGeometry(0.17, 0.13, 0.8, 10), L({ color: '#1c2026' })), h = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), L({ color: '#f4f6f8' })), v = new T.Mesh(new T.BoxGeometry(0.24, 0.08, 0.06), L({ color: '#10151c' })), tool = new T.Mesh(new T.CylinderGeometry(0.33, 0.33, 0.28, 18), L({ color: '#15171b' })); b.position.y = 1.1; l.position.y = 0.4; h.position.y = 1.62; v.position.set(0, 1.63, -0.14); tool.position.set(0, 0.85, -0.42); g.add(b, l, h, v, tool); g.visible = false; g.userData = { suit, tool }; S.add(g); return g;
     }
 
     // ---- Setup -------------------------------------------------------------------------------------
@@ -552,7 +563,7 @@
         const puff = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,0.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, false);
         C3.smoke = buildSmoke3D(260); C3.spark = pts(90, 0.16, puff, true);
         // pit crew
-        C3.crew = []; for (let i = 0; i < 6; i++) { const g = new T.Group(), L = (o) => new T.MeshLambertMaterial(o), suit = L({ color: '#f97316' }), b = new T.Mesh(new T.CapsuleGeometry(0.21, 0.55, 4, 10), suit), l = new T.Mesh(new T.CylinderGeometry(0.17, 0.13, 0.8, 10), L({ color: '#1c2026' })), h = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), L({ color: '#f4f6f8' })), v = new T.Mesh(new T.BoxGeometry(0.24, 0.08, 0.06), L({ color: '#10151c' })), tool = new T.Mesh(new T.CylinderGeometry(0.33, 0.33, 0.28, 18), L({ color: '#15171b' })); b.position.y = 1.1; l.position.y = 0.4; h.position.y = 1.62; v.position.set(0, 1.63, -0.14); tool.position.set(0, 0.85, -0.42); g.add(b, l, h, v, tool); g.visible = false; g.userData = { suit, tool }; S.add(g); C3.crew.push(g); }
+        C3.crew = []; for (let i = 0; i < 6; i++) C3.crew.push(crewFigure(S));
         C3.scale = Math.min(window.devicePixelRatio || 1, 1.75); shadeSetup(); C3.ready = true; C3.t = 0; C3.look = 0; C3.gx = C3.gz = 0; C3.shake = 0; C3.steer = 0; C3.wheelA = 0; C3.slow = 0; C3.n = 0; sizeCockpit();
       } catch (e) { console.warn('In-car view needs WebGL:', e); C3.failed = true; }
       return C3.ready;
@@ -591,11 +602,12 @@
     function setCockpitDom(on) { if (C3.on === on) return; C3.on = on; document.body.classList.toggle('in-car', on); if (on) { C3.steer = 0; C3.lastSpeed = player.speed; } }
 
 
-    function renderCockpit(dt, steer) {
-      const T = THREE; setCockpitDom(true); applyTod3D(); C3.t += dt; C3.n++;
-      if (C3.cars !== cars || C3.nCars !== cars.length) { for (const b of C3.bodies) { C3.scene.remove(b); b.material.map.dispose(); b.material.dispose(); } C3.bodies = cars.map((c) => { const m = new T.Mesh(C3.bodyGeos[carModel(c.make)] = C3.bodyGeos[carModel(c.make)] || carBodyGeo(c.make), carSkin(c)); shadeCar3D(m, c === player); m.matrixAutoUpdate = false; m.frustumCulled = false; C3.scene.add(m); return m; }); C3.cars = cars; C3.nCars = cars.length; if (C3.trimFor !== carSpec()) { C3.trimFor = carSpec(); C3.trim.geometry.dispose(); C3.trim.geometry = C3.trimFor.trim ? C3.trimFor.trim() : C3.trimFor === CAR_SPEC ? carTrimGeo() : gen5TrimGeo(); fitCarType(C3.trimFor); } }
+    /** Puts every car, the smoke and the crew where they are now. all: show cars at any distance. Returns the player's car matrix */
+    function placeCars3D(dt, all = false) {
+      const T = THREE, inside = !all && cameraMode === 'cockpit';
+      if (C3.cars !== cars || C3.nCars !== cars.length) { for (const b of C3.bodies) { C3.scene.remove(b); b.material.map.dispose(); b.material.dispose(); } C3.bodies = cars.map((c) => { const m = new T.Mesh(C3.bodyGeos[carModel(c.make)] = C3.bodyGeos[carModel(c.make)] || carBodyGeo(c.make), carSkin(c)); shadeCar3D(m, c === player); m.matrixAutoUpdate = false; m.frustumCulled = false; C3.scene.add(m); return m; }); C3.cars = cars; C3.nCars = cars.length; if (C3.trimFor !== carSpec()) { C3.trimFor = carSpec(); C3.trim.geometry.dispose(); C3.trim.geometry = C3.trimFor.trim ? C3.trimFor.trim() : C3.trimFor === CAR_SPEC ? carTrimGeo() : gen5TrimGeo(); fitCarType(C3.trimFor); } if (C3.trimFor.repaint) C3.trimFor.repaint(player.livery); }
       const M = C3.m = C3.m || new T.Matrix4(), hide = C3.hide = C3.hide || new T.Matrix4().makeScale(0, 0, 0), P = C3.pm = C3.pm || new T.Matrix4();
-      cars.forEach((c, i) => { const me = c === player, far = !me && Math.hypot(c.x - player.x, c.y - player.y) > 900 * PX_M; carMatrix(c, M); if (me) { (C3.flatM = C3.flatM || new T.Matrix4()).copy(M); jackTilt(M); flatTilt(M); P.copy(M); C3.cracks.visible = player.damage > 30; C3.cracks.material.opacity = Math.min(1, 0.35 + player.damage / 110); } C3.bodies[i].visible = !far; C3.bodies[i].matrix.copy(M); C3.bodies[i].matrixWorldNeedsUpdate = true; C3.trim.setMatrixAt(i, far ? hide : M); if (C3.openCars) for (const o of C3.openCars) o.setMatrixAt(i, far || (me && cameraMode === 'cockpit') ? hide : M); C3.shadow.setMatrixAt(i, far ? hide : me ? C3.flatM : M); });
+      cars.forEach((c, i) => { const me = c === player, far = !me && !all && Math.hypot(c.x - player.x, c.y - player.y) > 900 * PX_M; carMatrix(c, M); if (me) { (C3.flatM = C3.flatM || new T.Matrix4()).copy(M); jackTilt(M); flatTilt(M); P.copy(M); C3.cracks.visible = player.damage > 30; C3.cracks.material.opacity = Math.min(1, 0.35 + player.damage / 110); } if (!me && c.pit) { (C3.flatM = C3.flatM || new T.Matrix4()); liftCar(c, M); } C3.bodies[i].visible = !far; C3.bodies[i].matrix.copy(M); C3.bodies[i].matrixWorldNeedsUpdate = true; C3.trim.setMatrixAt(i, far ? hide : M); if (C3.openCars) for (const o of C3.openCars) o.setMatrixAt(i, far || (me && inside) ? hide : M); C3.shadow.setMatrixAt(i, far ? hide : me ? C3.flatM : M); });
       for (const m of [C3.trim, C3.shadow, ...(C3.openCars || [])]) { m.count = cars.length; m.instanceMatrix.needsUpdate = true; }
 
       // smoke and sparks
@@ -604,6 +616,12 @@
       fill(C3.smoke, smokePuffs, putSmoke3D);
       fill(C3.spark, sparks, (q, i, p, k) => { const x = q.x / PX_M, y = q.y / PX_M; p.setXYZ(i, x, groundHeight(x, y) + 0.25 + (q.life * 1.7) ** 2, y); k.setXYZW(i, 1, 0.75, 0.3, q.life / q.maxLife); });
       const list = C3.crewList || []; C3.crew.forEach((g, i) => { const q = list[i]; g.visible = !!q; if (!q) return; g.position.set(q.x / PX_M, 0, q.y / PX_M); g.rotation.y = -q.a; g.userData.suit.color.set(q.c); g.userData.tool.visible = q.t === 'tire' || q.t === 'fuel'; });
+      return P;
+    }
+
+    function renderCockpit(dt, steer) {
+      const T = THREE; setCockpitDom(true); applyTod3D(); C3.t += dt; C3.n++;
+      const P = placeCars3D(dt);
 
       // head movement: g-forces, road buzz, looking into the corner
       const v = player.speed / PX_M, ax = Math.max(-1.6, Math.min(1.6, (v - (C3.lastSpeed || 0) / PX_M) / Math.max(dt, 0.004) / 9.81)); C3.lastSpeed = player.speed;

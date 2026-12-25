@@ -7,7 +7,7 @@
  * Its physics are in RoadRacing.js.
  */
     /** The player's paint for a menu button: a make in the oval series, a paint scheme here */
-    const playerLivery = (make) => (getActiveSeries().playerLiveries || PLAYER_LIVERIES)[make];
+    const playerLivery = (make) => (getActiveSeries().playerLiveries || PLAYER_LIVERIES)[make] || PLAYER_LIVERIES[make] || PLAYER_LIVERIES.chevy;
 
     // ---- Overhead artwork ------------------------------------------------------------------------
     // Nose at y = -38.2, tail at y = +38.2 (19.5 units per metre along), 20 units per metre across.

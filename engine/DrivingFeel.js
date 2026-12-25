@@ -60,7 +60,7 @@
       const fx = Math.sin(car.heading), fy = -Math.cos(car.heading), mine = sideOf(car); let best = -WATER.cool;
       car.airCar = null;
       for (const c of cars) {
-        if (c === car) continue;
+        if (c === car || c.pit) continue;
         const dx = (c.x - car.x) / PX_M, dy = (c.y - car.y) / PX_M; if (dx * dx + dy * dy > WATER.far * WATER.far || dx * fx + dy * fy < 3) continue;
         const covered = Math.max(0, Math.min(1, (0.5 - Math.abs(sideOf(c) - mine) / WATER.width) / 0.3)); if (!covered) continue;
         const close = Math.min(1, (WATER.far - Math.hypot(dx, dy)) / (WATER.far - WATER.near));
@@ -74,7 +74,7 @@
     function updateFieldWater(dt) {
       waterTurn = (waterTurn + 1) % 4;
       cars.forEach((c, i) => {
-        if (c === player || c.spinTimer > 0) return;
+        if (c === player && !chiefOn || c.spinTimer > 0 || c.pit) return;
         if (c.water === undefined) { c.water = WATER.base + Math.random() * 25; c.leanAt = undefined; c.coolAt = WATER.aiOut[0] + Math.random() * (WATER.aiOut[1] - WATER.aiOut[0]); c.damage = 0; }
         if (i % 4 === waterTurn || c.heatRate === undefined) c.heatRate = waterRate(c);
         c.water = Math.max(WATER.base, Math.min(WATER.max, c.water + c.heatRate * dt));
@@ -90,7 +90,7 @@
       const at = sideOf(other) * PX_M, out = at + ai.cooling * 27; if (Math.abs(out) > room + 6) { ai.cooling = -ai.cooling; return at + ai.cooling * 27; }   // wall in the way: use the other side
       return out;
     }
-    function heatPace(ai) { return (ai.cooling && ai.airCar && ai.heatRate > 0 ? 0.975 - 0.075 * Math.min(1, Math.max(0, (ai.water - 245) / 20)) : 1) * (1 - 0.45 * (ai.damage || 0) / 100); }
+    function heatPace(ai) { return (ai.cooling && ai.airCar && ai.heatRate > 0 ? 0.975 - 0.075 * Math.min(1, Math.max(0, (ai.water - 245) / 20)) : 1) * (1 - (chiefOn ? 0.16 : 0.45) * (ai.damage || 0) / 100); }
     function updateWater(dt) {
       player.water = Math.max(WATER.base, Math.min(WATER.max, player.water + waterRate(player) * dt));
       const level = player.water >= WATER.hot ? 2 : player.water >= WATER.warn ? 1 : 0;
@@ -113,7 +113,7 @@
     }
     /** Wrecked car: the tow truck brings it to the stall. The lap is lost. */
     function towToPits() {
-      if (!player || player.damage < 100 || pitState !== 'track' || racePhase !== 'racing') return;
+      if (!player || chiefOn || player.damage < 100 || pitState !== 'track' || racePhase !== 'racing') return;
       const t = TRACKS[selectedTrack]; player.x = t.pitStallX - 2 * PX_M; player.y = t.pitLaneY - 44; player.heading = Math.PI / 2; player.speed = 6 * PX_M;
       player.halfway = false; player.splineIdx = nearestIndexOn(spline, player.x, player.y, -1); player.ovalIdx = undefined;
       towExtra = 10; startPitPath(t.pitStallX, t.pitLaneY - 44); pitState = 'entering_stall';

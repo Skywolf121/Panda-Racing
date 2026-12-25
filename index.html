@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Panda-Racing v0.5.2 — Daytona & Pocono</title>
+  <title>Panda-Racing v0.7.0 — Daytona & Pocono</title>
   <link rel="stylesheet" href="styles/hud.css" />
 
 </head>
@@ -89,6 +89,33 @@
       <button class="pit-btn" data-strat="fuel">Fuel Only</button>
     </div>
 
+    <div id="tt-hud">
+      <div class="tt-cell"><span>LAP</span><b id="tt-cur">--:--.--</b></div>
+      <div class="tt-div"></div>
+      <div class="tt-cell"><span>LAST</span><b id="tt-last">--:--.--</b></div>
+      <div class="tt-div"></div>
+      <div class="tt-cell"><span>BEST</span><b id="tt-best" class="accent">--:--.--</b></div>
+      <span id="tt-delta" class="tt-delta">SOLO</span>
+    </div>
+
+    <!-- ==================== PIT CHIEF'S BOOTH ==================== -->
+    <div id="chief-ui">
+      <div id="chief-views" role="toolbar" aria-label="Look at"></div>
+      <div id="chief-zoom"><button class="hud-btn" id="chief-prev">&#9664; CAMERA</button><b id="chief-cam-name"></b><button class="hud-btn" id="chief-next">CAMERA &#9654;</button></div>
+      <div id="chief-desk">
+        <div class="desk-box" id="desk-radio"><div class="desk-head">RADIO</div><div id="chief-log" aria-live="polite"></div></div>
+        <div class="desk-box" id="desk-call"><div class="desk-head">PIT CALL</div><button id="chief-box">BOX THIS LAP</button><div id="chief-call-note"></div></div>
+        <div class="desk-box" id="desk-tires"><div class="desk-head">TIRES</div>
+          <div class="tire-wrap">
+            <div class="tire-car"><button class="tire-key" data-tire="LF">LF</button><button class="tire-key" data-tire="RF">RF</button><button class="tire-key" data-tire="LR">LR</button><button class="tire-key" data-tire="RR">RR</button><i></i></div>
+            <div class="desk-col"><button class="desk-key" data-tires="all">All four</button><button class="desk-key" data-tires="left">Left side</button><button class="desk-key" data-tires="right">Right side</button><button class="desk-key" data-tires="none">No tires</button></div>
+          </div></div>
+        <div class="desk-box" id="desk-fuel"><div class="desk-head">FUEL</div><div class="desk-col"><button class="desk-key" data-fuel="full">Fill it up</button><button class="desk-key" data-fuel="half">Half a tank</button><button class="desk-key" data-fuel="none">No fuel</button></div></div>
+        <div class="desk-box" id="desk-fix"><div class="desk-head">REPAIRS</div><div class="desk-col"><button class="desk-key" data-fix="1">Fix damage</button><button class="desk-key" data-fix="0">Leave it</button></div></div>
+        <div class="desk-box" id="desk-crew"><div class="desk-head">CREW</div><div id="chief-crew"></div><div class="crew-bar"><i id="chief-crew-bar"></i></div></div>
+      </div>
+    </div>
+
     <div id="spotter"><span class="spot-side" id="spot-l">&#9664; CAR</span><span id="spot-m"></span><span class="spot-side" id="spot-r">CAR &#9654;</span></div>
     <button id="tow-btn">WRECKED &bull; TOW TO PITS (T)</button>
     <div id="car-hint">A / D or drag to steer &bull; S brake &bull; Q / E look &bull; C view</div>
@@ -120,121 +147,103 @@
           <div class="brand-title">PANDA <span>RACING</span></div>
           <div class="breadcrumb" id="menu-breadcrumb"><b>DISCIPLINES</b></div>
         </div>
-        <span style="display:flex;gap:8px;align-items:center"><button class="hud-btn" id="menu-set-btn">&#9881; SETTINGS</button><span class="tag live">v0.5.2</span></span>
+        <span style="display:flex;gap:8px;align-items:center"><button class="hud-btn" id="menu-set-btn">&#9881; SETTINGS</button><span class="tag live">v0.7.0</span></span>
       </div>
       <div class="status-banner" id="status-banner"></div>
 
       <div class="menu-body">
-        <!-- STEP 1: DISCIPLINE SELECTION -->
+        <!-- STEP 1: RACING SERIES (DISCIPLINES) + SEPARATE ALL-SERIES TIME TRIAL -->
         <div class="menu-screen active" id="screen-disciplines">
-          <div class="screen-lead">Select a motorsport discipline to enter its championship paddock.</div>
-          <div class="card-grid five">
-            <button class="series-card featured" id="btn-disc-oval">
-              <div class="card-top">
-                <span class="card-name">Oval</span>
-                <span class="tag live">Active</span>
-              </div>
-              <div class="card-desc">High-banked superspeedways, 2026 pack drafting, bump drafting &amp; live pit stops</div>
-            </button>
+          <div class="screen-lead">Select a racing discipline to enter its championship paddock, or jump into All-Series Time Trial.</div>
+          <div class="card-grid five" id="discipline-grid"></div>
 
-            <button class="series-card locked" disabled>
-              <div class="card-top">
-                <span class="card-name">Open Wheel</span>
-                <span class="tag soon">Coming Soon</span>
-              </div>
-              <div class="card-desc">High-downforce formula &amp; Indy-style circuits</div>
-            </button>
+          <div class="tt-divider"><span>OR DRIVE SOLO</span></div>
 
-            <button class="series-card featured" id="btn-disc-road">
-              <div class="card-top">
-                <span class="card-name">Road</span>
-                <span class="tag live">Active</span>
-              </div>
-              <div class="card-desc">Braking points, racing lines &amp; real tire grip. Mazda MX-5 Cup sprints</div>
-            </button>
-
-            <button class="series-card locked" disabled>
-              <div class="card-top">
-                <span class="card-name">Endurance</span>
-                <span class="tag soon">Coming Soon</span>
-              </div>
-              <div class="card-desc">Multi-class prototypes &amp; day-to-night stints</div>
-            </button>
-
-            <button class="series-card locked" disabled>
-              <div class="card-top">
-                <span class="card-name">Rally</span>
-                <span class="tag soon">Coming Soon</span>
-              </div>
-              <div class="card-desc">Point-to-point gravel, tarmac &amp; snow stages</div>
-            </button>
-          </div>
+          <button class="series-card tt-featured" id="btn-mode-timetrial">
+            <div class="card-top">
+              <span class="card-name">&#9201; All-Series Time Trial</span>
+              <span class="tag tt">Any Car • Any Track</span>
+            </div>
+            <div class="card-desc">Drive any Oval or Road series car solo on any track &amp; layout with live lap timing, delta &amp; saved personal bests</div>
+          </button>
         </div>
 
-        <!-- STEP 2: OVAL SERIES SELECTION -->
-        <div class="menu-screen" id="screen-oval-series">
-          <div class="screen-lead">Choose an Oval racing era. Currently building the Modern stock car core.</div>
-          <div class="card-grid">
-            <button class="series-card featured" id="btn-series-modern">
-              <div class="card-top">
-                <span class="card-name">Modern</span>
-                <span class="tag live">Active</span>
-              </div>
-              <div class="card-desc">2026 Next Gen Stock Cars • Full 36-Car Grid</div>
-            </button>
-
-            <button class="series-card featured" id="btn-series-gen5">
-              <div class="card-top">
-                <span class="card-name">2010s (Gen 5)</span>
-                <span class="tag live">Active</span>
-              </div>
-              <div class="card-desc">Heavy mechanical grip, faster on ovals, 5-lug pit stops &amp; high durability</div>
-            </button>
-
-            <button class="series-card locked" disabled>
-              <div class="card-top">
-                <span class="card-name">Late 90s</span>
-                <span class="tag soon">Coming Soon</span>
-              </div>
-              <div class="card-desc">Gen-4 golden-era unrestricted V8s</div>
-            </button>
-
-            <button class="series-card locked" disabled>
-              <div class="card-top">
-                <span class="card-name">Classic 70s</span>
-                <span class="tag soon">Coming Soon</span>
-              </div>
-              <div class="card-desc">Heavy steel muscle cars &amp; bias-ply tires</div>
-            </button>
-          </div>
-          <div class="action-row">
-            <button class="btn-secondary" id="btn-back-disciplines">&larr; Disciplines</button>
-          </div>
-        </div>
-
-        <!-- STEP 2: ROAD SERIES SELECTION -->
-        <div class="menu-screen" id="screen-road-series">
-          <div class="screen-lead">Choose a road racing series. Brake before the corner, turn in smoothly and look after your tires.</div>
-          <div class="card-grid">
-            <button class="series-card featured" id="btn-series-mx5">
-              <div class="card-top">
-                <span class="card-name">Mazda MX-5 Cup</span>
-                <span class="tag live">Active</span>
-              </div>
-              <div class="card-desc">181 HP, rear-wheel drive, open cockpit. Identical cars, so the driver decides</div>
-            </button>
-
-            <button class="series-card locked" disabled>
-              <div class="card-top">
-                <span class="card-name">GT3</span>
-                <span class="tag soon">Coming Soon</span>
-              </div>
-              <div class="card-desc">GT3 &amp; touring sprint championships</div>
-            </button>
-          </div>
+        <!-- STEP 2: DYNAMIC SERIES SELECTION (populated from SERIES_CONFIG by MenuUI.js) -->
+        <div class="menu-screen" id="screen-series">
+          <div class="screen-lead" id="series-screen-lead">Choose a racing series.</div>
+          <div class="card-grid" id="series-card-grid"></div>
           <div class="action-row">
             <button class="btn-secondary" id="btn-back-road">&larr; Disciplines</button>
           </div>
+        </div>
+
+        <!-- SEPARATE MODE: ALL-SERIES TIME TRIAL SETUP -->
+        <div class="menu-screen" id="screen-timetrial">
+          <div class="setup-showcase">
+            <div class="showcase-car-box">
+              <canvas id="tt-preview-canvas" width="640" height="336" style="width:200px;height:105px;"></canvas>
+            </div>
+            <div class="showcase-meta">
+              <span class="showcase-series" id="tt-showcase-series">TIME TRIAL • OVAL • MODERN</span>
+              <span class="showcase-model" id="tt-showcase-model">Chevy Camaro ZL1</span>
+              <span class="showcase-spec" id="tt-showcase-spec">670 HP V8 • Single-Lug Wheels • High Aero Pack</span>
+              <span class="tt-pb-badge">PERSONAL BEST: <b id="tt-pb-val">NO RECORD YET</b></span>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-title">Series (All Classes)</div>
+            <div class="seg-grid seg-4" id="tt-series-choices"></div>
+          </div>
+
+          <div>
+            <div class="section-title" id="tt-car-title">Manufacturer</div>
+            <div class="seg-grid seg-4" id="tt-car-choices">
+              <button class="choice-btn selected" data-car="chevy">Chevy<small>Camaro</small></button>
+              <button class="choice-btn" data-car="ford">Ford<small>Mustang</small></button>
+              <button class="choice-btn" data-car="toyota">Toyota<small>Camry</small></button>
+              <button class="choice-btn" data-car="dodge">Dodge<small>Charger</small></button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-title">Track (All Circuits)</div>
+            <div class="seg-grid seg-3" id="tt-track-choices"></div>
+          </div>
+
+          <div>
+            <div class="section-title" id="tt-layout-title">Daytona Layout</div>
+            <div class="seg-grid seg-2" id="tt-layout-choices">
+              <button class="choice-btn selected" data-layout="oval">Tri-Oval<small>2.50 mi • 31° banking</small></button>
+              <button class="choice-btn" data-layout="road">Road Course<small>3.56 mi • infield + bus stop</small></button>
+            </div>
+          </div>
+
+          <div class="seg-grid seg-2" style="gap:10px;">
+            <div>
+              <div class="section-title">Camera Mode</div>
+              <div class="seg-grid seg-4" id="tt-cam-choices">
+                <button class="choice-btn selected" data-cam="cockpit">In-Car</button>
+                <button class="choice-btn" data-cam="chase3d">3rd Person</button>
+                <button class="choice-btn" data-cam="chase">Chase</button>
+                <button class="choice-btn" data-cam="north">North Up</button>
+              </div>
+            </div>
+            <div>
+              <div class="section-title">Lighting</div>
+              <div class="seg-grid seg-3" id="tt-tod-choices">
+                <button class="choice-btn" data-tod="day">Day</button>
+                <button class="choice-btn" data-tod="sunset">Sun</button>
+                <button class="choice-btn selected" data-tod="night">Night</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button class="btn-secondary" id="btn-back-tt">&larr; Home</button>
+            <button class="btn-primary" id="tt-start-btn">START TIME TRIAL</button>
+          </div>
+          <div style="font-size:9px;color:#64748b;text-align:center;">Unlimited solo laps • Personal bests saved automatically per car &amp; track</div>
         </div>
 
         <!-- STEP 3: RACE WEEKEND SETUP -->
@@ -247,6 +256,14 @@
               <span class="showcase-series" id="showcase-series">OVAL • MODERN (2026 NEXT GEN)</span>
               <span class="showcase-model" id="showcase-model">Chevy Camaro ZL1</span>
               <span class="showcase-spec" id="showcase-spec">670 HP V8 • Single-Lug Wheels • High Aero Pack</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-title">Your Job</div>
+            <div class="seg-grid seg-2" id="job-choices">
+              <button class="choice-btn selected" data-job="driver">Driver<small>Drive the car yourself</small></button>
+              <button class="choice-btn" data-job="chief">Pit Chief<small>Watch from the booth, call the stops</small></button>
             </div>
           </div>
 
@@ -285,7 +302,7 @@
                 <button class="choice-btn" data-start="standing">Standing</button>
               </div>
             </div>
-            <div>
+            <div id="cam-block">
               <div class="section-title">Camera Mode</div>
               <div class="seg-grid seg-4" id="cam-choices">
                 <button class="choice-btn selected" data-cam="cockpit">In-Car</button>
@@ -333,11 +350,13 @@
     </div>
   </div>
 
-    <!-- Modular Panda-Racing Engine v0.5.2 (works via file:// or GitHub Pages) -->
+    <!-- Modular Panda-Racing Engine v0.7.0 (works via file:// or GitHub Pages) -->
   <script src="lib/three-r170.min.js"></script>
   <script src="tracks/daytona.scene.js"></script>
   <script src="tracks/pocono.scene.js"></script>
   <script src="engine/SeriesConfig.js"></script>
+  <script src="engine/TimeTrial.js"></script>
+  <script src="engine/MenuUI.js"></script>
   <script src="engine/SurfaceHistory.js"></script>
   <script src="engine/AssetAtlas.js"></script>
   <script src="engine/AudioEngine.js"></script>
@@ -346,12 +365,17 @@
   <script src="engine/CarRenderer.js"></script>
   <script src="engine/Gen5Cars.js"></script>
   <script src="engine/MX5Cup.js"></script>
+  <script src="engine/StockCarKit.js"></script>
+  <script src="engine/Gen4Cars.js"></script>
+  <script src="engine/Classic70sCars.js"></script>
   <script src="engine/DrivingFeel.js"></script>
   <script src="engine/DamageSystem.js"></script>
   <script src="engine/RoadRacing.js"></script>
   <script src="engine/Cockpit3D.js"></script>
   <script src="engine/PoconoTrack.js"></script>
   <script src="engine/Shading.js"></script>
+  <script src="engine/PitChief.js"></script>
+  <script src="engine/ChiefBooth.js"></script>
   <script src="engine/GameLoop.js"></script>
 </body>
 </html>
